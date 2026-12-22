@@ -1,7 +1,11 @@
 import { type FormEvent, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, RequestError, session } from "../api.ts";
-import { ErrorText, Screen } from "../ui.tsx";
+import { api, RequestError, session } from "@/api.ts";
+import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
 
 type Step = "phone" | "otp" | "shop";
 
@@ -37,38 +41,44 @@ export function Login() {
 
   return (
     <Screen title="Make an invoice in a minute">
-      <form className="card" onSubmit={submit}>
-        {step === "phone" && (
-          <label>
-            Mobile number
-            <input key="phone" type="tel" autoComplete="tel-national" inputMode="numeric" autoFocus required maxLength={10}
-              pattern="[6-9][0-9]{9}" title="10-digit mobile number" value={phone}
-              onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} />
-          </label>
-        )}
-        {step === "otp" && (
-          <>
-            <label>
-              OTP sent to {phone}
-              <input key="otp" inputMode="numeric" autoComplete="one-time-code" autoFocus required maxLength={6} value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
-            </label>
-            <p className="muted small">Demo: no SMS is sent. Use 123456.</p>
-          </>
-        )}
-        {step === "shop" && (
-          <label>
-            Shop name
-            <input key="shop" autoFocus required maxLength={100} autoComplete="organization" value={shopName}
-              onChange={(e) => setShopName(e.target.value)} />
-          </label>
-        )}
-        <ErrorText>{error}</ErrorText>
-        <button disabled={busy}>{step === "phone" ? "Send OTP" : step === "otp" ? "Continue" : "Start"}</button>
-        {step === "otp" && (
-          <button type="button" className="plain" onClick={() => { setStep("phone"); setOtp(""); setError(""); }}>Change number</button>
-        )}
-      </form>
+      <Card>
+        <CardContent>
+          <form onSubmit={submit}>
+            <FieldGroup>
+              {step === "phone" && (
+                <Field>
+                  <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
+                  <Input id="phone" key="phone" type="tel" autoComplete="tel-national" inputMode="numeric" autoFocus required maxLength={10}
+                    pattern="[6-9][0-9]{9}" title="10-digit mobile number" value={phone}
+                    onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} />
+                </Field>
+              )}
+              {step === "otp" && (
+                <Field>
+                  <FieldLabel htmlFor="otp">OTP sent to {phone}</FieldLabel>
+                  <Input id="otp" key="otp" inputMode="numeric" autoComplete="one-time-code" autoFocus required maxLength={6} value={otp}
+                    onChange={(e) => setOtp(e.target.value.replace(/\D/g, ""))} />
+                  <FieldDescription>Demo: no SMS is sent. Use 123456.</FieldDescription>
+                </Field>
+              )}
+              {step === "shop" && (
+                <Field>
+                  <FieldLabel htmlFor="shop">Shop name</FieldLabel>
+                  <Input id="shop" key="shop" autoFocus required maxLength={100} autoComplete="organization" value={shopName}
+                    onChange={(e) => setShopName(e.target.value)} />
+                </Field>
+              )}
+              {error && <FieldError>{error}</FieldError>}
+              <div className="grid gap-2">
+                <Button type="submit" disabled={busy}>{step === "phone" ? "Send OTP" : step === "otp" ? "Continue" : "Start"}</Button>
+                {step === "otp" && (
+                  <Button type="button" variant="ghost" onClick={() => { setStep("phone"); setOtp(""); setError(""); }}>Change number</Button>
+                )}
+              </div>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
     </Screen>
   );
 }
