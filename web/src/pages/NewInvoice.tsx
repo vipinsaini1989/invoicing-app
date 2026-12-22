@@ -1,11 +1,17 @@
 import { type FormEvent, useState } from "react";
+import { PlusIcon, XIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
-import { formatPaise } from "../money.ts";
-import { calculateTotals, effectiveTaxRate, LIMITS } from "../totals.ts";
-import type { InvoiceItemInput } from "../types.ts";
-import { api, RequestError } from "../api.ts";
-import { ErrorText, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { formatPaise } from "@/money.ts";
+import { calculateTotals, effectiveTaxRate, LIMITS } from "@/totals.ts";
+import type { InvoiceItemInput } from "@/types.ts";
+import { api, RequestError } from "@/api.ts";
+import { Screen } from "@/components/screen";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Field, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { useLoad } from "@/useLoad.ts";
 
 interface Line {
   key: number;
@@ -82,63 +88,82 @@ export function NewInvoice() {
         title="New invoice"
         back="/invoices"
         // A shop with no invoices always lands here, so this is its only way to Settings.
-        action={me?.usage.invoicesThisMonth === 0 && <Link className="button plain" to="/settings">Settings</Link>}
+        action={
+          me?.usage.invoicesThisMonth === 0 && (
+            <Button asChild variant="ghost"><Link to="/settings">Settings</Link></Button>
+          )
+        }
         footer={
           <>
-            <ErrorText>{error}</ErrorText>
-            <div className="total-line">
-              <span className="muted">{totals.taxPaise > 0 ? `Total with ${formatPaise(totals.taxPaise)} GST` : "Total"}</span>
-              <strong className="num">{formatPaise(totals.totalPaise)}</strong>
+            {error && <FieldError>{error}</FieldError>}
+            <div className="flex items-baseline justify-between">
+              <span className="text-muted-foreground">
+                {totals.taxPaise > 0 ? `Total with ${formatPaise(totals.taxPaise)} GST` : "Total"}
+              </span>
+              <strong className="text-xl tabular-nums">{formatPaise(totals.totalPaise)}</strong>
             </div>
-            <button disabled={busy || limitReached}>{busy ? "Creating…" : "Create"}</button>
+            <Button type="submit" disabled={busy || limitReached}>{busy ? "Creating…" : "Create"}</Button>
           </>
         }
       >
         {limitReached && (
-          <p className="notice">
-            You have used all {me.usage.monthlyLimit} free invoices this month. Your existing invoices are still available.
-          </p>
+          <Alert variant="warning">
+            <AlertDescription>
+              You have used all {me.usage.monthlyLimit} free invoices this month. Your existing invoices are still available.
+            </AlertDescription>
+          </Alert>
         )}
-        <section className="card">
-          <label>
-            Customer name
-            <input list="customers" autoFocus required maxLength={100} autoComplete="off" value={name} onChange={(e) => changeCustomer(e.target.value)} />
-          </label>
-          <label>
-            Mobile number
-            <input type="tel" inputMode="numeric" required maxLength={10} pattern="[6-9][0-9]{9}" title="10-digit mobile number"
-              autoComplete="off" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setPhoneFilled(false); }} />
-          </label>
-        </section>
-        <section className="card">
-          {lines.map((line, i) => (
-            <div className="item-edit" key={line.key}>
-              <label>
-                Item {i + 1}
-                <input list="items" required maxLength={200} autoComplete="off" value={line.name} onChange={(e) => changeItemName(line, e.target.value)} />
-              </label>
-              <label>
-                Qty
-                <input type="number" inputMode="decimal" required min="0.001" max={LIMITS.maxQty} step="0.001" value={line.qty}
-                  onChange={(e) => update(line.key, { qty: e.target.value })} />
-              </label>
-              <label>
-                Price (₹)
-                <input type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} step="0.01" value={line.price}
-                  onChange={(e) => update(line.key, { price: e.target.value, priceFilled: false })} />
-              </label>
-              {lines.length > 1 && (
-                <button type="button" className="icon" style={{ color: "inherit" }} aria-label={`Remove item ${i + 1}`}
-                  onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>×</button>
-              )}
-            </div>
-          ))}
-          {lines.length < LIMITS.maxItems && (
-            <button type="button" className="secondary" onClick={() => setLines((all) => [...all, emptyLine(all.at(-1)!.key + 1)])}>
-              Add another item
-            </button>
-          )}
-        </section>
+        <Card>
+          <CardContent>
+            <FieldGroup className="gap-4">
+              <Field>
+                <FieldLabel htmlFor="customer">Customer name</FieldLabel>
+                <Input id="customer" list="customers" autoFocus required maxLength={100} autoComplete="off" value={name}
+                  onChange={(e) => changeCustomer(e.target.value)} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
+                <Input id="phone" type="tel" inputMode="numeric" required maxLength={10} pattern="[6-9][0-9]{9}" title="10-digit mobile number"
+                  autoComplete="off" value={phone}
+                  onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setPhoneFilled(false); }} />
+              </Field>
+            </FieldGroup>
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="grid gap-4">
+            {lines.map((line, i) => (
+              <div className="grid grid-cols-[1fr_1.6fr_2.75rem] items-end gap-x-2 gap-y-3 not-first:border-t not-first:pt-4" key={line.key}>
+                <Field className="col-span-full">
+                  <FieldLabel htmlFor={`item-${line.key}`}>Item {i + 1}</FieldLabel>
+                  <Input id={`item-${line.key}`} list="items" required maxLength={200} autoComplete="off" value={line.name}
+                    onChange={(e) => changeItemName(line, e.target.value)} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`qty-${line.key}`}>Qty</FieldLabel>
+                  <Input id={`qty-${line.key}`} type="number" inputMode="decimal" required min="0.001" max={LIMITS.maxQty} step="0.001"
+                    value={line.qty} onChange={(e) => update(line.key, { qty: e.target.value })} />
+                </Field>
+                <Field>
+                  <FieldLabel htmlFor={`price-${line.key}`}>Price (₹)</FieldLabel>
+                  <Input id={`price-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} step="0.01"
+                    value={line.price} onChange={(e) => update(line.key, { price: e.target.value, priceFilled: false })} />
+                </Field>
+                {lines.length > 1 && (
+                  <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}
+                    onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>
+                    <XIcon />
+                  </Button>
+                )}
+              </div>
+            ))}
+            {lines.length < LIMITS.maxItems && (
+              <Button type="button" variant="outline" onClick={() => setLines((all) => [...all, emptyLine(all.at(-1)!.key + 1)])}>
+                <PlusIcon />Add another item
+              </Button>
+            )}
+          </CardContent>
+        </Card>
         <datalist id="customers">{suggestions?.customers.map((c) => <option key={c.name + c.phone} value={c.name}>{c.phone}</option>)}</datalist>
         <datalist id="items">{suggestions?.items.map((i) => <option key={i.name} value={i.name}>{formatPaise(i.pricePaise)}</option>)}</datalist>
       </Screen>
