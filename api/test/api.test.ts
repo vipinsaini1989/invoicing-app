@@ -4,6 +4,7 @@ import { randomUUID } from "node:crypto";
 import { once } from "node:events";
 import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
+import { decideWorkers } from "../src/scaling.ts";
 import { calculateTotals } from "../src/totals.ts";
 import type { Invoice, LoginResponse, PublicInvoice } from "../src/types.ts";
 
@@ -223,6 +224,27 @@ test("metrics show requests by route, queue wait and payments to review, and not
   assert.match(text, /pdf_ready_seconds_count [1-9]/);
   for (const secret of [invoice.id, invoice.publicToken, shop.id, invoice.orderId]) assert.ok(!text.includes(secret));
   assert.equal((await call("GET", "/metrics")).status, 404, "not on the public port");
+});
+
+test("workers are added while jobs wait, up to a limit, and removed one at a time when quiet", () => {
+  const rules = { min: 1, max: 3, upAfterSeconds: 10, upEverySeconds: 5, downAfterSeconds: 60 };
+  const state = { lastAddedAt: 0, quietSince: null };
+  let workers = 0;
+  const at = (now: number, oldest: number) => (workers = decideWorkers(rules, state, now, workers, oldest));
+  assert.equal(at(100, 0), 1, "starts the minimum");
+  assert.equal(at(102, 9), 1, "a short wait is fine");
+  assert.equal(at(104, 11), 2);
+  assert.equal(at(106, 13), 2, "gives the new worker time to help");
+  assert.equal(at(109, 16), 3);
+  assert.equal(at(120, 40), 3, "never over the maximum");
+  assert.equal(at(130, 0), 3);
+  assert.equal(at(180, 2), 3, "a new job restarts the quiet time");
+  assert.equal(at(190, 0), 3);
+  assert.equal(at(249, 0), 3);
+  assert.equal(at(250, 0), 2);
+  assert.equal(at(252, 0), 2, "one at a time");
+  assert.equal(at(310, 0), 1);
+  assert.equal(at(999, 0), 1, "never under the minimum");
 });
 
 test("GST applies only once a GSTIN is set", async () => {

@@ -9,7 +9,7 @@ const retry = { retryLimit: 10, retryDelay: 2, retryBackoff: true, retryDelayMax
 export function createBoss(role: "api" | "worker"): PgBoss {
   const boss = new PgBoss({
     connectionString: config.databaseUrl,
-    max: role === "worker" ? 10 : 2,
+    max: role === "worker" ? config.queuePoolSize : 2,
     useListenNotify: role === "worker",
     supervise: role === "worker",
     schedule: role === "worker",

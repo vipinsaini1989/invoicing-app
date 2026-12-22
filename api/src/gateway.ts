@@ -1,4 +1,5 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import type { FastifyInstance } from "fastify";
 import type { FakeOrder, PaymentWebhook } from "./types.ts";
 import { z } from "zod";
@@ -23,6 +24,7 @@ const sign = (body: string | Buffer) => createHmac("sha256", config.webhookSecre
 export const gateway = {
   /** Returns the same order when called again for the same invoice. */
   async createOrder(invoiceId: string, amountPaise: number): Promise<string> {
+    if (config.simulatedNetworkMs) await sleep(config.simulatedNetworkMs);
     const { rows } = await pool.query(
       `INSERT INTO fake_gateway.orders (order_id, receipt, amount) VALUES ($1, $2, $3)
        ON CONFLICT (receipt) DO UPDATE SET receipt = excluded.receipt RETURNING order_id`,

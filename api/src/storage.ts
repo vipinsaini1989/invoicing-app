@@ -1,11 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
 import { config } from "./config.ts";
 
 /** File storage. Local disk for now; an S3 version only needs these two functions. */
 export const storage = {
   async put(key: string, data: Buffer): Promise<void> {
+    if (config.simulatedNetworkMs) await sleep(config.simulatedNetworkMs);
     const path = join(config.storageDir, key);
     await mkdir(dirname(path), { recursive: true });
     // Write then rename, so a crash never leaves a half-written file at the final path.

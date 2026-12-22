@@ -44,11 +44,16 @@ await boss.schedule("recheck", "* * * * *");
 const metrics = startMetricsServer(config.workerMetricsPort);
 console.log("Worker ready");
 
+let stopping = false;
 const stop = async () => {
+  if (stopping) return;
+  stopping = true;
   metrics.close();
   await boss.stop();
   await pool.end();
   process.exit(0);
 };
-process.once("SIGINT", stop);
-process.once("SIGTERM", stop);
+process.on("SIGINT", stop);
+process.on("SIGTERM", stop);
+// Started by the autoscaler: stop if it dies.
+process.on("disconnect", stop);

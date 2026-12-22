@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "worker": "tsx watch src/worker.ts",
+    "workers": "tsx src/autoscaler.ts",
     "db": "tsx scripts/local-db.ts",
     "valkey": "valkey-server --port 6379 --save ''",
     "monitoring": "tsx scripts/monitoring.ts",
@@ -17,7 +18,8 @@
     "typecheck": "tsc -p .",
     "test": "tsx --test test/*.test.ts",
     "load": "tsx scripts/load-test.ts",
-    "load:fair": "tsx scripts/fairness-test.ts"
+    "load:fair": "tsx scripts/fairness-test.ts",
+    "load:scale": "tsx scripts/scaling-test.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.1",
