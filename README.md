@@ -51,6 +51,7 @@ npm run typecheck   # in api/ and in web/
 npm test            # needs Postgres; uses its own database, invoicing_test
 npm run load        # needs API and worker running: 500 creates at once, every webhook sent twice
 LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
+npm run load:fair   # one shop creates 500, ten others one each; needs only Postgres
 ```
 
 ## Faked for the demo
