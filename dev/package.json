@@ -1,0 +1,22 @@
+{
+  "name": "invoicing-dev",
+  "private": true,
+  "description": "Starts the api and web servers together. No app code here.",
+  "scripts": {
+    "setup": "npm install && npm --prefix ../api install && npm --prefix ../web install",
+    "dev": "concurrently npm:db npm:valkey npm:api npm:worker npm:web",
+    "dev:api": "concurrently npm:db npm:valkey npm:api npm:worker",
+    "demo": "concurrently npm:db npm:valkey npm:apis npm:workers npm:monitoring npm:web",
+    "db": "npm --prefix ../api run db",
+    "valkey": "npm --prefix ../api run valkey",
+    "api": "npm --prefix ../api run dev",
+    "apis": "npm --prefix ../api run apis",
+    "worker": "npm --prefix ../api run worker",
+    "workers": "npm --prefix ../api run workers",
+    "monitoring": "npm --prefix ../api run monitoring",
+    "web": "npm --prefix ../web run dev"
+  },
+  "devDependencies": {
+    "concurrently": "^10.1.0"
+  }
+}

@@ -1,6 +1,6 @@
 # Invoicing app: guide for coding agents
 
-Mobile-first billing for Indian shop owners. `api/` and `web/` are independent apps in one repo: no root package, no shared code. Run npm inside each folder.
+Mobile-first billing for Indian shop owners. `api/` and `web/` are independent apps in one repo: no root package, no shared code. Run npm inside each folder. `dev/` only starts them together; keep app code and shared code out of it.
 
 ## Read first
 
@@ -13,6 +13,8 @@ Mobile-first billing for Indian shop owners. `api/` and `web/` are independent a
 
 | Folder | Command | |
 |---|---|---|
+| `dev/` | `npm run dev` | Everything: Postgres, Valkey, API, worker, web |
+| `dev/` | `npm run demo` | The same with two API servers, scaled workers and monitoring |
 | `api/` | `npm run db` | Postgres without Docker, port 5433 |
 | `api/` | `npm run workers` | Use instead of `worker`: 1 to 4 workers, by how long jobs wait |
 | `api/` | `npm run valkey` | Rate limit counts, port 6379 |

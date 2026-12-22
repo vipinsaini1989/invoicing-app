@@ -7,13 +7,26 @@ Two independent apps. Each has its own `package.json`, dependencies and types; r
 ```
 api/      Node API, background worker, Postgres setup
 web/      React (Vite), Tailwind, shadcn/ui
+dev/      starts both together; no app code
 ```
 
 ## Run
 
-Needs Node 22.12+. Use one terminal per process.
+Needs Node 22.12+. Without Docker, also `brew install valkey`.
 
-**Backend**, in `api/`:
+**Everything at once**, in `dev/`:
+
+```sh
+npm run setup      # once: installs dev, api and web
+npm run dev        # Postgres, Valkey, API, worker, web. Ctrl+C stops all
+```
+
+| Also in `dev/` | |
+|---|---|
+| `npm run dev:api` | The same without web |
+| `npm run demo` | Two API servers, 1 to 4 workers and monitoring. Needs `brew install caddy prometheus grafana` |
+
+**Or each on its own**, one terminal per process, in any order. Backend, in `api/`:
 
 ```sh
 npm install
@@ -23,7 +36,7 @@ npm run worker                # makes PDFs and QR codes, confirms missed payment
                               # or npm run workers: 1 to 4 workers, added when jobs wait over 10 seconds
 ```
 
-**Frontend**, in `web/`:
+Frontend, in `web/`:
 
 ```sh
 npm install
@@ -37,7 +50,7 @@ npm run dev
 | Postgres | localhost:5433 |
 | Valkey | localhost:6379; holds only rate limit counts |
 
-Without Docker, Valkey needs `brew install valkey`. If it isn't running, the app still works and each API server counts in its own memory.
+If Valkey isn't running, the app still works and each API server counts in its own memory.
 
 Log in with any 10-digit mobile number and OTP `123456`. To override backend defaults, copy `api/.env.example` to `api/.env`.
 
