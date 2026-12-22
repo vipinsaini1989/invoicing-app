@@ -1,4 +1,4 @@
-import { type FormEvent, type KeyboardEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useRef, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { formatPaise } from "@/money.ts";
@@ -28,6 +28,9 @@ const toItem = (l: Line): InvoiceItemInput => ({
   pricePaise: Math.round((Number(l.price) || 0) * 100),
 });
 
+// Desktop columns: item, qty, price, amount, remove.
+const DESKTOP_ROW = "md:grid-cols-[1fr_6rem_8rem_8rem_2.75rem] md:gap-x-3";
+
 // "any" makes the arrows move by 1 while still allowing 1.5 kg or ₹44.50.
 const numberInput = {
   step: "any",
@@ -52,6 +55,20 @@ export function NewInvoice() {
 
   const totals = calculateTotals(lines.map(toItem), me ? effectiveTaxRate(me.business) : 0);
   const limitReached = !!me?.usage.monthlyLimit && me.usage.invoicesThisMonth >= me.usage.monthlyLimit;
+
+  const addedKey = useRef<number | null>(null);
+  function addLine() {
+    const key = lines.at(-1)!.key + 1;
+    addedKey.current = key;
+    setLines((all) => [...all, emptyLine(key)]);
+  }
+  /** Brings a row the user just added into view, clear of the pinned total, ready to type in. */
+  function showAddedRow(row: HTMLDivElement | null, key: number) {
+    if (!row || addedKey.current !== key) return;
+    addedKey.current = null;
+    row.querySelector("input")?.focus({ preventScroll: true });
+    row.scrollIntoView({ block: "nearest" });
+  }
 
   const update = (key: number, change: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...change } : l)));
@@ -98,6 +115,7 @@ export function NewInvoice() {
   return (
     <form onSubmit={submit}>
       <Screen
+        wide
         title="New invoice"
         back="/invoices"
         // A shop with no invoices always lands here, so this is its only way to Settings.
@@ -109,13 +127,15 @@ export function NewInvoice() {
         footer={
           <>
             {error && <FieldError>{error}</FieldError>}
-            <div className="flex items-baseline justify-between">
-              <span className="text-muted-foreground">
-                {totals.taxPaise > 0 ? `Total with ${formatPaise(totals.taxPaise)} GST` : "Total"}
-              </span>
-              <strong className="text-xl tabular-nums">{formatPaise(totals.totalPaise)}</strong>
+            <div className="grid gap-2 md:flex md:items-center md:justify-end md:gap-6">
+              <div className="flex items-baseline justify-between md:gap-3">
+                <span className="text-muted-foreground">
+                  {totals.taxPaise > 0 ? `Total with ${formatPaise(totals.taxPaise)} GST` : "Total"}
+                </span>
+                <strong className="text-xl tabular-nums">{formatPaise(totals.totalPaise)}</strong>
+              </div>
+              <Button type="submit" className="md:min-w-44" disabled={busy || limitReached}>{busy ? "Creating…" : "Create"}</Button>
             </div>
-            <Button type="submit" disabled={busy || limitReached}>{busy ? "Creating…" : "Create"}</Button>
           </>
         }
       >
@@ -128,7 +148,7 @@ export function NewInvoice() {
         )}
         <Card>
           <CardContent>
-            <FieldGroup className="gap-4">
+            <FieldGroup className="gap-4 md:grid md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="customer">Customer name</FieldLabel>
                 <Input id="customer" list="customers" autoFocus required maxLength={100} autoComplete="off" value={name}
@@ -144,24 +164,36 @@ export function NewInvoice() {
           </CardContent>
         </Card>
         <Card>
-          <CardContent className="grid gap-4">
+          <CardContent className="grid gap-4 md:gap-2">
+            <div className={`hidden text-sm font-medium md:grid ${DESKTOP_ROW}`} aria-hidden>
+              <span>Item</span>
+              <span>Qty</span>
+              <span>Price (₹)</span>
+              <span className="text-right">Amount</span>
+            </div>
             {lines.map((line, i) => (
-              <div className="grid grid-cols-[1fr_1.6fr_2.75rem] items-end gap-x-2 gap-y-3 not-first:border-t not-first:pt-4" key={line.key}>
-                <Field className="col-span-full">
-                  <FieldLabel htmlFor={`item-${line.key}`}>Item {i + 1}</FieldLabel>
+              <div
+                key={line.key}
+                ref={(row) => showAddedRow(row, line.key)}
+                // The bottom margin leaves room for the add button and the pinned total.
+                className={`grid scroll-mb-56 grid-cols-[1fr_1.6fr_2.75rem] items-end gap-x-2 gap-y-3 md:scroll-mb-40 md:items-center ${DESKTOP_ROW} ${i > 0 ? "border-t pt-4 md:border-0 md:pt-0" : ""}`}
+              >
+                <Field className="col-span-full md:col-span-1">
+                  <FieldLabel className="md:sr-only" htmlFor={`item-${line.key}`}>Item {i + 1}</FieldLabel>
                   <Input id={`item-${line.key}`} list="items" required maxLength={200} autoComplete="off" value={line.name}
                     onChange={(e) => changeItemName(line, e.target.value)} />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`qty-${line.key}`}>Qty</FieldLabel>
+                  <FieldLabel className="md:sr-only" htmlFor={`qty-${line.key}`}>Qty</FieldLabel>
                   <Input id={`qty-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxQty} {...numberInput}
                     value={line.qty} onChange={(e) => update(line.key, { qty: e.target.value.replace("-", "") })} />
                 </Field>
                 <Field>
-                  <FieldLabel htmlFor={`price-${line.key}`}>Price (₹)</FieldLabel>
+                  <FieldLabel className="md:sr-only" htmlFor={`price-${line.key}`}>Price (₹)</FieldLabel>
                   <Input id={`price-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} {...numberInput}
                     value={line.price} onChange={(e) => update(line.key, { price: e.target.value.replace("-", ""), priceFilled: false })} />
                 </Field>
+                <div className="hidden text-right text-base tabular-nums md:block">{formatPaise(totals.items[i]!.amountPaise)}</div>
                 {lines.length > 1 && (
                   <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}
                     onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>
@@ -171,8 +203,8 @@ export function NewInvoice() {
               </div>
             ))}
             {lines.length < LIMITS.maxItems && (
-              <Button type="button" variant="outline" onClick={() => setLines((all) => [...all, emptyLine(all.at(-1)!.key + 1)])}>
-                <PlusIcon />Add another item
+              <Button type="button" variant="outline" className="md:mt-1 md:justify-self-start" onClick={addLine}>
+                <PlusIcon />Add item
               </Button>
             )}
           </CardContent>
