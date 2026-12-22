@@ -7,6 +7,8 @@ Mobile-first billing for Indian shop owners. `api/` and `web/` are independent a
 | File | For |
 |---|---|
 | [doc/API.md](doc/API.md) | Contract between web and api |
+| [doc/APPROACH.md](doc/APPROACH.md) | Design decisions and why |
+| [doc/PROOF.md](doc/PROOF.md) | Measured results. Update when a load test's behaviour changes |
 | [README.md](README.md) | Setup, ports, what is faked or not built |
 
 ## Commands

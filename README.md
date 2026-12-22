@@ -1,6 +1,16 @@
 # Invoicing app
 
-Mobile-first billing for Indian shop owners. API: [doc/API.md](doc/API.md).
+Mobile-first billing for Indian shop owners.
+
+| Create an invoice | Customer scans to pay | Paid once confirmed |
+|---|---|---|
+| <img src="doc/screenshots/02-new-invoice.png" width="220" alt="New invoice form"> | <img src="doc/screenshots/03-invoice-qr.png" width="220" alt="Invoice with a payment QR code"> | <img src="doc/screenshots/07-invoice-paid.png" width="220" alt="Paid invoice"> |
+
+| Document | |
+|---|---|
+| [Approach](doc/APPROACH.md) | Architecture, and why it is built this way |
+| [Proof](doc/PROOF.md) | Screenshots, test results and load tests |
+| [API](doc/API.md) | Endpoints |
 
 Two independent apps. Each has its own `package.json`, dependencies and types; run npm inside each folder.
 
