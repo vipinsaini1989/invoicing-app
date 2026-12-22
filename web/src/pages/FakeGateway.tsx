@@ -1,9 +1,14 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import { formatPaise } from "../money.ts";
-import { api } from "../api.ts";
-import { ErrorText, LoadState, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { formatPaise } from "@/money.ts";
+import { api } from "@/api.ts";
+import { LoadState } from "@/components/load-state";
+import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { useLoad } from "@/useLoad.ts";
 
 /** Stands in for the payment provider's checkout page. */
 export function FakeGateway() {
@@ -31,22 +36,26 @@ export function FakeGateway() {
 
   return (
     <Screen title="Demo payment">
-      <section className="card">
-        <p className="muted">No real money moves on this page.</p>
-        <div className="big num">{formatPaise(order.amountPaise)}</div>
-        {order.status === "PAID" ? (
-          <p>Payment sent. The shop's screen updates once it is confirmed.</p>
-        ) : (
-          <>
-            <label className="check">
-              <input type="checkbox" checked={dropWebhook} onChange={(e) => setDropWebhook(e.target.checked)} />
-              Lose the webhook (the recheck job confirms it in 1–2 minutes)
-            </label>
-            <ErrorText>{payError}</ErrorText>
-            <button disabled={busy} onClick={pay}>{busy ? "Paying…" : "Pay"}</button>
-          </>
-        )}
-      </section>
+      <Card>
+        <CardContent className="grid gap-4 text-base">
+          <p className="text-muted-foreground">No real money moves on this page.</p>
+          <div className="text-3xl font-bold tabular-nums">{formatPaise(order.amountPaise)}</div>
+          {order.status === "PAID" ? (
+            <p>Payment sent. The shop's screen updates once it is confirmed.</p>
+          ) : (
+            <>
+              <Field orientation="horizontal">
+                <Checkbox id="drop" checked={dropWebhook} onCheckedChange={(checked) => setDropWebhook(checked === true)} />
+                <FieldLabel htmlFor="drop" className="font-normal">
+                  Lose the webhook (the recheck job confirms it in 1–2 minutes)
+                </FieldLabel>
+              </Field>
+              {payError && <FieldError>{payError}</FieldError>}
+              <Button disabled={busy} onClick={pay}>{busy ? "Paying…" : "Pay"}</Button>
+            </>
+          )}
+        </CardContent>
+      </Card>
     </Screen>
   );
 }
