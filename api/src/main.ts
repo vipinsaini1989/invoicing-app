@@ -1,5 +1,5 @@
 import { config } from "./config.ts";
-import { migrate, pool } from "./db.ts";
+import { migrate, openConnections, pool } from "./db.ts";
 import { reportDatabaseMetrics, startMetricsServer } from "./metrics.ts";
 import { createBoss, startBoss } from "./queue.ts";
 import { buildServer } from "./server.ts";
@@ -7,6 +7,7 @@ import { buildServer } from "./server.ts";
 await migrate();
 const boss = createBoss("api");
 await startBoss(boss);
+await openConnections();
 const app = buildServer(boss);
 await app.listen({ port: config.apiPort, host: "0.0.0.0" });
 reportDatabaseMetrics();

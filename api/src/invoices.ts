@@ -254,7 +254,8 @@ export async function createInvoice(
 
 export function invoiceRoutes(app: FastifyInstance, boss: PgBoss, limits: RateLimits): void {
   app.post("/invoices", async (req, reply) => {
-    const business = await requireBusiness(req);
+    // Under the same cap as the create itself, or a burst of these lookups would hold up every other request.
+    const business = await withCreateSlot(() => requireBusiness(req));
     await limits.hit("createShop", business.id);
     const { invoice, created } = await createInvoice(boss, business, createSchema.parse(req.body));
     return reply.code(created ? 201 : 200).send(invoice);

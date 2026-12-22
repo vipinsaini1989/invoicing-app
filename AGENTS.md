@@ -45,7 +45,7 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 - **The API keeps nothing in memory that another server needs.** Shared state goes in Postgres or Valkey.
 - **Workers × their DB connections, plus each API server's, must stay under Postgres's limit (100).** Check before raising `WORKERS_MAX` or a pool size.
 - **Jobs must be safe to run twice.** The queue retries them.
-- **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.
+- **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`), including their login check. Without this, a burst stalls every shop.
 - **The free limit blocks only new invoices,** never viewing old ones.
 - **Never rate limit the payment webhook.** Limits are in `api/src/rate-limit.ts`; if Valkey is down, requests are counted in memory, never refused for that reason.
 - **Metric labels never hold a shop, invoice or phone.** Use route patterns and queue names. `/metrics` stays off the public port.

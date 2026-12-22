@@ -6,8 +6,18 @@ import { config } from "./config.ts";
 pg.types.setTypeParser(pg.types.builtins.INT8, Number);
 pg.types.setTypeParser(pg.types.builtins.NUMERIC, Number);
 
-export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: config.dbPoolSize });
+export const pool = new pg.Pool({ connectionString: config.databaseUrl, max: config.dbPoolSize, keepAlive: true });
 pool.on("error", (err) => console.error("Idle Postgres connection failed", err.message));
+
+/**
+ * Opens every connection and keeps it open. For the API only: otherwise they close after 10 idle
+ * seconds, and the first requests of the next burst wait up to half a second to reopen them.
+ */
+export async function openConnections(): Promise<void> {
+  pool.options.idleTimeoutMillis = 0;
+  const clients = await Promise.all(Array.from({ length: config.dbPoolSize }, () => pool.connect()));
+  for (const client of clients) client.release();
+}
 
 export type Db = pg.Pool | pg.PoolClient;
 
