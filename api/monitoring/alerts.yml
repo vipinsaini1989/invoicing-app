@@ -7,9 +7,9 @@ groups:
         for: 10s
         annotations: { summary: "PDFs are waiting over 10 seconds. If the autoscaler is at its maximum, raise it." }
       - alert: ApiDown
-        expr: up{job="api"} == 0
+        expr: sum(up{job="api"}) == 0
         for: 15s
-        annotations: { summary: "The API is not answering." }
+        annotations: { summary: "No API server is answering." }
       - alert: WorkerDown
         expr: sum(up{job="worker"}) == 0
         for: 15s
