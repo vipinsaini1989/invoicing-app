@@ -37,8 +37,16 @@ Header `x-gateway-signature`: hex HMAC-SHA256 of the raw body. Request `PaymentW
 ```json
 { "event": "payment.captured", "orderId": "order_x", "paymentId": "pay_x", "amountPaise": 12000, "method": "upi" }
 ```
-Response `200 { "status": "recorded" | "duplicate" }`.
-Errors: `401 bad_signature`, `404 not_found` (unknown order), `422 amount_mismatch`.
+Response `200 { "status": ... }`:
+
+| Status | Meaning |
+|---|---|
+| `recorded` | Saved, invoice marked paid |
+| `duplicate` | Already saved, nothing changed |
+| `needs_review` | Saved with a `review_reason`: `WRONG_AMOUNT` (invoice stays unpaid) or `ALREADY_PAID` |
+| `ignored` | Any other signed event, such as `payment.failed` |
+
+Errors: `400 invalid_request`, `401 bad_signature`, `404 not_found` (unknown order).
 
 ## Supporting endpoints
 

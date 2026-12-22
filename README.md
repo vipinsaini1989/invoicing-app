@@ -62,5 +62,6 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 
 - Rate limits, worker autoscaling, and a fair PDF queue between shops
 - Partial payments, and undoing a cash payment
+- A screen for payments that need review; they are in `payments.review_reason`
 - Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
 - PDF fonts beyond Latin and Devanagari

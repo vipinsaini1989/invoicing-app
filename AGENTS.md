@@ -38,6 +38,7 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 - **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.
 - **The free limit blocks only new invoices,** never viewing old ones.
 - **Verify webhook signatures on the raw body.**
+- **Never drop a confirmed payment.** If it can't settle the invoice, save it with a `review_reason`.
 - **Public endpoints return no internal ids and no customer phone.**
 
 ## Changing things
