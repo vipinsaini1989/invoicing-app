@@ -9,6 +9,7 @@ import { Login } from "./pages/Login.tsx";
 import { NewInvoice } from "./pages/NewInvoice.tsx";
 import { PublicPage } from "./pages/PublicPage.tsx";
 import { Settings } from "./pages/Settings.tsx";
+import "./index.css";
 import "./styles.css";
 
 const SellerOnly = () => (session.get() ? <Outlet /> : <Navigate to="/login" replace />);
