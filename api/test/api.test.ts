@@ -60,6 +60,10 @@ async function newInvoice(token: string) {
   return { ...body, orderId: rows[0].gateway_order_id as string };
 }
 const view = async (id: string, token: string) => (await call<Invoice>("GET", `/invoices/${id}`, undefined, token)).body;
+const reviews = async (id: string) =>
+  (await pool.query("SELECT review_reason FROM payments WHERE invoice_id = $1 AND review_reason IS NOT NULL", [id])).rows.map(
+    (r) => r.review_reason,
+  );
 const paymentCount = async (id: string) =>
   (await pool.query("SELECT count(*) AS n FROM payments WHERE invoice_id = $1", [id])).rows[0].n;
 
@@ -182,13 +186,40 @@ test("the same webhook sent 10 times at once records one payment and one receipt
   await sendReceipt(invoice.id);
 });
 
-test("bad signature, wrong amount and unknown order never mark an invoice paid", async () => {
+test("bad signature and unknown order never mark an invoice paid", async () => {
   const shop = await newShop();
   const invoice = await newInvoice(shop.token);
   const payload = { event: "payment.captured", orderId: invoice.orderId, paymentId: `pay_${randomUUID()}`, amountPaise: 12000, method: "upi" } as const;
   assert.equal((await call("POST", "/webhooks/payment", payload)).status, 401);
-  assert.equal((await sendWebhook({ ...payload, amountPaise: 1 })).status, 422);
   assert.equal((await sendWebhook({ ...payload, orderId: "order_nope" })).status, 404);
+  assert.equal(await paymentCount(invoice.id), 0);
+  assert.equal((await view(invoice.id, shop.token)).paymentStatus, "UNPAID");
+});
+
+test("a wrong amount is saved for review, and the invoice stays unpaid", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const payload = { event: "payment.captured", orderId: invoice.orderId, paymentId: `pay_${randomUUID()}`, amountPaise: 1, method: "upi" } as const;
+  const first = await sendWebhook(payload);
+  assert.deepEqual([first.status, await first.json()], [200, { status: "needs_review" }]);
+  assert.deepEqual(await (await sendWebhook(payload)).json(), { status: "duplicate" });
+  assert.deepEqual(await reviews(invoice.id), ["WRONG_AMOUNT"]);
+  assert.equal((await view(invoice.id, shop.token)).paymentStatus, "UNPAID");
+
+  // The right amount still goes through afterwards.
+  await sendWebhook({ ...payload, paymentId: `pay_${randomUUID()}`, amountPaise: 12000 });
+  assert.equal((await view(invoice.id, shop.token)).paymentStatus, "PAID");
+});
+
+test("other signed events are accepted and ignored; broken payloads are rejected", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  for (const event of ["payment.failed", "refund.processed"]) {
+    const res = await sendWebhook({ event, orderId: invoice.orderId, reason: "declined" });
+    assert.deepEqual([res.status, await res.json()], [200, { status: "ignored" }]);
+  }
+  assert.equal((await sendWebhook({ event: "payment.captured" })).status, 400);
+  assert.equal((await sendWebhook("not json {", true)).status, 400);
   assert.equal(await paymentCount(invoice.id), 0);
   assert.equal((await view(invoice.id, shop.token)).paymentStatus, "UNPAID");
 });
@@ -243,6 +274,7 @@ test("cash and online payments on one invoice keep whichever came first", async 
   assert.equal((await view(cash.id, shop.token)).paidVia, "CASH");
   // The online money really arrived, so it is kept on record for a refund.
   assert.equal(await paymentCount(cash.id), 2);
+  assert.deepEqual(await reviews(cash.id), ["ALREADY_PAID"]);
 });
 
 test("free limit holds under concurrency and blocks only new invoices", async () => {

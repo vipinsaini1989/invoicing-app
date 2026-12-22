@@ -80,20 +80,22 @@ export function fakeGatewayRoutes(app: FastifyInstance): void {
     const order = rows[0];
     if (!order) throw new AppError(404, "not_found", "Payment link not found");
     if (!dropWebhook) {
-      await sendWebhook({
+      const payload: PaymentWebhook = {
         event: "payment.captured",
         orderId,
         paymentId: order.payment_id!,
         amountPaise: order.amount,
         method: order.method!,
-      }).catch((err) => req.log.warn(err, "Webhook not delivered; the recheck job will recover it"));
+      };
+      await sendWebhook(payload).catch((err) => req.log.warn(err, "Webhook not delivered; the recheck job will recover it"));
     }
     return toFakeOrder(order);
   });
 }
 
-export async function sendWebhook(payload: PaymentWebhook): Promise<Response> {
-  const body = JSON.stringify(payload);
+/** Signs and sends any event, as a real provider would. `raw` sends a string exactly as given. */
+export async function sendWebhook(payload: object | string, raw = false): Promise<Response> {
+  const body = raw ? String(payload) : JSON.stringify(payload);
   return fetch(`${config.apiUrl}/webhooks/payment`, {
     method: "POST",
     headers: { "content-type": "application/json", [SIGNATURE_HEADER]: sign(body).toString("hex") },

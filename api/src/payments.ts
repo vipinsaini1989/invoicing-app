@@ -29,20 +29,18 @@ export async function recordPayment(boss: PgBoss, payment: GatewayPayment): Prom
     );
     const invoice = rows[0];
     if (!invoice) throw new AppError(404, "not_found", "Unknown order");
-    if (invoice.total !== payment.amountPaise) {
-      console.error(`Amount mismatch on ${payment.orderId}: got ${payment.amountPaise}, expected ${invoice.total}`);
-      throw new AppError(422, "amount_mismatch", "Amount does not match the invoice");
-    }
+    // Real money arrived, so it is always saved, even when it cannot settle the invoice.
+    const reviewReason =
+      invoice.payment_status === "PAID" ? "ALREADY_PAID" : invoice.total !== payment.amountPaise ? "WRONG_AMOUNT" : null;
     const inserted = await tx.query(
-      `INSERT INTO payments (invoice_id, gateway_payment_id, amount, method) VALUES ($1, $2, $3, $4)
+      `INSERT INTO payments (invoice_id, gateway_payment_id, amount, method, review_reason) VALUES ($1, $2, $3, $4, $5)
        ON CONFLICT (gateway_payment_id) DO NOTHING`,
-      [invoice.id, payment.paymentId, payment.amountPaise, payment.method],
+      [invoice.id, payment.paymentId, payment.amountPaise, payment.method, reviewReason],
     );
     if (inserted.rowCount === 0) return "duplicate";
-    if (invoice.payment_status === "PAID") {
-      // Real money arrived twice: keep the record so it can be refunded.
-      console.error(`Invoice ${invoice.id} received a second payment ${payment.paymentId}`);
-      return "recorded";
+    if (reviewReason) {
+      console.error(`Payment ${payment.paymentId} on invoice ${invoice.id} needs review: ${reviewReason}`);
+      return "needs_review";
     }
     await markPaid(boss, tx, invoice.id, "ONLINE");
     return "recorded";
@@ -68,6 +66,16 @@ const webhookSchema = z.object({
   method: z.string(),
 });
 
+const eventSchema = z.object({ event: z.string() });
+
+function parseJson(body: Buffer): unknown {
+  try {
+    return JSON.parse(body.toString("utf8"));
+  } catch {
+    throw new AppError(400, "invalid_request", "Body is not valid JSON");
+  }
+}
+
 export function paymentRoutes(app: FastifyInstance, boss: PgBoss): void {
   app.post("/invoices/:id/cash", async (req): Promise<Invoice> => {
     const business = await requireBusiness(req);
@@ -86,7 +94,10 @@ export function paymentRoutes(app: FastifyInstance, boss: PgBoss): void {
       if (!Buffer.isBuffer(body) || !gateway.verifySignature(body, req.headers[SIGNATURE_HEADER])) {
         throw new AppError(401, "bad_signature", "Bad signature");
       }
-      return { status: await recordPayment(boss, webhookSchema.parse(JSON.parse(body.toString("utf8")))) };
+      const event = parseJson(body);
+      // Gateways send many event types and retry anything but a 2xx, so accept the ones we don't use.
+      if (eventSchema.parse(event).event !== "payment.captured") return { status: "ignored" };
+      return { status: await recordPayment(boss, webhookSchema.parse(event)) };
     });
   });
 }

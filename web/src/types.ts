@@ -19,7 +19,6 @@ export type ErrorCode =
   | "shop_name_required"
   | "free_limit_reached"
   | "bad_signature"
-  | "amount_mismatch"
   | "not_ready"
   | "internal";
 

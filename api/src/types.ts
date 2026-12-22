@@ -19,7 +19,6 @@ export type ErrorCode =
   | "shop_name_required"
   | "free_limit_reached"
   | "bad_signature"
-  | "amount_mismatch"
   | "not_ready"
   | "internal";
 
@@ -139,7 +138,8 @@ export interface PaymentWebhook {
   method: string;
 }
 export interface WebhookResponse {
-  status: "recorded" | "duplicate";
+  /** needs_review: the money is saved, but the invoice was not marked paid by it. */
+  status: "recorded" | "duplicate" | "needs_review" | "ignored";
 }
 
 // ---- Fake gateway (demo only) ----
