@@ -1,0 +1,3 @@
+apiVersion: 1
+providers:
+  - { name: invoicing, type: file, options: { path: $DASHBOARDS_DIR } }

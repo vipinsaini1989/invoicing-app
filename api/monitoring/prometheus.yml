@@ -1,0 +1,10 @@
+# Read every 2 seconds so a short load test is visible. 15 to 30 seconds is usual in production.
+global:
+  scrape_interval: 2s
+  evaluation_interval: 5s
+rule_files: [alerts.yml]
+scrape_configs:
+  - job_name: api
+    static_configs: [{ targets: ["localhost:9101"] }]
+  - job_name: worker
+    static_configs: [{ targets: ["localhost:9102"] }]

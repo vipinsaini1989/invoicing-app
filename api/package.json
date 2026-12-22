@@ -11,6 +11,7 @@
     "worker": "tsx watch src/worker.ts",
     "db": "tsx scripts/local-db.ts",
     "valkey": "valkey-server --port 6379 --save ''",
+    "monitoring": "tsx scripts/monitoring.ts",
     "start": "tsx src/main.ts",
     "start:worker": "tsx src/worker.ts",
     "typecheck": "tsc -p .",
