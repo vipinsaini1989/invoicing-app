@@ -1,6 +1,6 @@
 # API contract
 
-This file is the contract. Each app keeps its own types: [`api/src/types.ts`](api/src/types.ts) and [`web/src/types.ts`](web/src/types.ts).
+This file is the contract. Each app keeps its own types: [`api/src/types.ts`](../api/src/types.ts) and [`web/src/types.ts`](../web/src/types.ts).
 
 - Money: integer **paise**. Time: ISO 8601 UTC.
 - Seller endpoints need `Authorization: Bearer <token>`.

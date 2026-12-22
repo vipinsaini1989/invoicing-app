@@ -6,10 +6,10 @@ Mobile-first billing for Indian shop owners. `api/` and `web/` are independent a
 
 | File | For |
 |---|---|
-| [REQUIREMENT.md](REQUIREMENT.md) | Original requirement |
+| [doc/REQUIREMENT.md](doc/REQUIREMENT.md) | Original requirement |
 | [doc/kb-frontend.md](doc/kb-frontend.md) | User journey, pages, UI rules |
 | [doc/kb-backend.md](doc/kb-backend.md) | Tables, key flows, scaling plan |
-| [API.md](API.md) | Contract between web and api |
+| [doc/API.md](doc/API.md) | Contract between web and api |
 | [README.md](README.md) | Setup, ports, what is faked or not built |
 
 The kb files are the original design. Where they differ from the code, the code is current.
@@ -41,7 +41,7 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 
 ## Changing things
 
-- **Endpoint:** update `API.md`, `api/src/types.ts` and `web/src/types.ts` together. Nothing checks this automatically.
+- **Endpoint:** update `doc/API.md`, `api/src/types.ts` and `web/src/types.ts` together. Nothing checks this automatically.
 - **Totals or GST:** `api/src/totals.ts` decides the saved total; `web/src/totals.ts` is the form preview. Keep them the same.
 - **Database:** add a new numbered file in `api/migrations/`. Never edit one that has already run.
 - **Real gateway:** replace the functions in `api/src/gateway.ts`.

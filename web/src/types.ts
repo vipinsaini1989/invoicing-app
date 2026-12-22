@@ -1,4 +1,4 @@
-// Shapes the API sends and accepts. Contract: ../../API.md
+// Shapes the API sends and accepts. Contract: ../../doc/API.md
 /** All money is an integer number of paise. All timestamps are ISO 8601 UTC. */
 
 export type PaymentStatus = "UNPAID" | "PAID";

@@ -1,6 +1,6 @@
 # Invoicing app
 
-Mobile-first billing for Indian shop owners. Design: [doc/kb-frontend.md](doc/kb-frontend.md), [doc/kb-backend.md](doc/kb-backend.md). API: [API.md](API.md).
+Mobile-first billing for Indian shop owners. Design: [doc/kb-frontend.md](doc/kb-frontend.md), [doc/kb-backend.md](doc/kb-backend.md). API: [doc/API.md](doc/API.md).
 
 Two independent apps. Each has its own `package.json`, dependencies and types; run npm inside each folder.
 
@@ -39,7 +39,7 @@ Log in with any 10-digit mobile number and OTP `123456`. To override backend def
 
 ## Types
 
-`api/src/types.ts` and `web/src/types.ts` are separate. When an endpoint changes, update [API.md](API.md) and both files.
+`api/src/types.ts` and `web/src/types.ts` are separate. When an endpoint changes, update [doc/API.md](doc/API.md) and both files.
 `web/src/totals.ts` only previews the total on the form; the API computes the saved one in `api/src/totals.ts`.
 
 ## Check
