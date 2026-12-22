@@ -51,6 +51,9 @@ export interface MeResponse {
   business: Business;
   usage: { invoicesThisMonth: number; monthlyLimit: number | null };
 }
+export interface ChangePlanRequest {
+  plan: Business["plan"];
+}
 export interface UpdateBusinessRequest {
   name?: string;
   gstin?: string | null;

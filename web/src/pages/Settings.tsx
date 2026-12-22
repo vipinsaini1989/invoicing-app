@@ -12,17 +12,19 @@ import { useLoad } from "@/useLoad.ts";
 
 export function Settings() {
   const navigate = useNavigate();
-  const { data, error, retry } = useLoad(() => api.me(), []);
+  const { data, setData, error, retry } = useLoad(() => api.me(), []);
   const [form, setForm] = useState({ name: "", gstin: "", address: "", tax: "" });
   const [message, setMessage] = useState("");
   const [saveError, setSaveError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [planBusy, setPlanBusy] = useState(false);
+  const [planError, setPlanError] = useState("");
 
   useEffect(() => {
     if (!data) return;
     const b = data.business;
     setForm({ name: b.name, gstin: b.gstin ?? "", address: b.address ?? "", tax: String(b.taxRatePercent) });
-  }, [data]);
+  }, [data?.business.id]); // Only on load, so changing plan keeps unsaved edits.
 
   if (!data) return <Screen title="Settings" back="/invoices"><LoadState error={error} retry={retry} /></Screen>;
   const { business, usage } = data;
@@ -48,6 +50,17 @@ export function Settings() {
       setSaveError((err as Error).message);
     } finally {
       setBusy(false);
+    }
+  }
+  async function changePlan() {
+    setPlanBusy(true);
+    setPlanError("");
+    try {
+      setData(await api.changePlan({ plan: business.plan === "FREE" ? "PAID" : "FREE" }));
+    } catch (err) {
+      setPlanError((err as Error).message);
+    } finally {
+      setPlanBusy(false);
     }
   }
   async function logout() {
@@ -92,8 +105,21 @@ export function Settings() {
         <CardHeader>
           <CardTitle>{business.plan === "FREE" ? "Free plan" : "Paid plan"}</CardTitle>
         </CardHeader>
-        <CardContent className="text-base">
-          {usage.invoicesThisMonth} {usage.monthlyLimit ? `of ${usage.monthlyLimit} ` : ""}invoices used this month
+        <CardContent className="grid gap-4 text-base">
+          <p>
+            {usage.monthlyLimit
+              ? `${usage.invoicesThisMonth} of ${usage.monthlyLimit} free invoices used this month`
+              : `${usage.invoicesThisMonth} invoices this month, no limit`}
+          </p>
+          {planError && <FieldError>{planError}</FieldError>}
+          <Button variant={business.plan === "FREE" ? "default" : "outline"} disabled={planBusy} onClick={changePlan}>
+            {business.plan === "FREE" ? "Upgrade to Paid" : "Switch to Free"}
+          </Button>
+          <p className="text-sm text-muted-foreground">
+            {business.plan === "FREE"
+              ? "Paid: no invoice limit, and receipts are sent on WhatsApp. Demo: no money is charged."
+              : "On Free, you can still see all your invoices. The monthly limit applies only to new ones."}
+          </p>
         </CardContent>
       </Card>
       <Card>

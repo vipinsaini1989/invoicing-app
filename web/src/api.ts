@@ -1,6 +1,7 @@
 import type {
   ApiError,
   Business,
+  ChangePlanRequest,
   CreateInvoiceRequest,
   ErrorCode,
   FakeOrder,
@@ -62,6 +63,7 @@ export const api = {
   login: (body: LoginRequest) => request<LoginResponse>("POST", "/auth/login", body),
   logout: () => request<void>("POST", "/auth/logout"),
   me: () => request<MeResponse>("GET", "/me"),
+  changePlan: (body: ChangePlanRequest) => request<MeResponse>("POST", "/me/plan", body),
   updateMe: (body: UpdateBusinessRequest) => request<Business>("PATCH", "/me", body),
   createInvoice: (body: CreateInvoiceRequest) => request<Invoice>("POST", "/invoices", body),
   listInvoices: (cursor?: string) => request<ListInvoicesResponse>("GET", `/invoices${cursor ? `?cursor=${id(cursor)}` : ""}`),

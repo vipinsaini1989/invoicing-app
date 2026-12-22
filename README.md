@@ -85,7 +85,7 @@ npm run load:scale  # one worker against the autoscaler, with a simulated networ
 
 ## Faked for the demo
 
-OTP, payment gateway, WhatsApp receipts (logged by the worker), and S3 (files go to `api/.data/files`).
+OTP, plan upgrades (switch freely in Settings, no payment), payment gateway, WhatsApp receipts (logged by the worker), and S3 (files go to `api/.data/files`).
 The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
