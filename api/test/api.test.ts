@@ -1,0 +1,211 @@
+import "./setup.ts";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { after, before, test } from "node:test";
+import { calculateTotals, type Invoice, type LoginResponse, type PublicInvoice } from "@invoicing/shared";
+
+const { config } = await import("../src/config.ts");
+const { migrate, pool } = await import("../src/db.ts");
+const { createBoss, startBoss } = await import("../src/queue.ts");
+const { buildServer } = await import("../src/server.ts");
+const { makePdf, makeQr, sendReceipt } = await import("../src/jobs.ts");
+const { recheckPayments } = await import("../src/payments.ts");
+const { financialYear } = await import("../src/invoices.ts");
+const { sendWebhook } = await import("../src/gateway.ts");
+
+const boss = createBoss("api");
+const app = buildServer(boss);
+
+before(async () => {
+  await migrate();
+  await startBoss(boss);
+  await app.listen({ port: config.apiPort });
+});
+after(async () => {
+  await app.close();
+  await boss.stop({ graceful: false });
+  await pool.end();
+});
+
+async function call<T>(method: string, path: string, body?: unknown, token?: string) {
+  const res = await fetch(config.apiUrl + path, {
+    method,
+    headers: {
+      ...(body !== undefined && { "content-type": "application/json" }),
+      ...(token && { authorization: `Bearer ${token}` }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  return { status: res.status, body: (text ? JSON.parse(text) : null) as T & { error?: { code: string } } };
+}
+
+let nextPhone = 9100000000;
+async function newShop(plan: "FREE" | "PAID" = "PAID") {
+  const phone = String(nextPhone++);
+  const { body } = await call<LoginResponse>("POST", "/auth/login", { phone, otp: "123456", shopName: "Test Shop" });
+  await pool.query("UPDATE businesses SET plan = $2 WHERE id = $1", [body.business.id, plan]);
+  return { token: body.token, id: body.business.id };
+}
+const invoiceBody = (idempotencyKey: string = randomUUID()) => ({
+  idempotencyKey,
+  customer: { name: "Ravi", phone: "9876543210" },
+  items: [{ name: "Rice", qty: 2, pricePaise: 6000 }],
+});
+async function newInvoice(token: string) {
+  const { body } = await call<Invoice>("POST", "/invoices", invoiceBody(), token);
+  await makeQr(body.id);
+  const { rows } = await pool.query("SELECT gateway_order_id FROM invoices WHERE id = $1", [body.id]);
+  return { ...body, orderId: rows[0].gateway_order_id as string };
+}
+const view = async (id: string, token: string) => (await call<Invoice>("GET", `/invoices/${id}`, undefined, token)).body;
+const paymentCount = async (id: string) =>
+  (await pool.query("SELECT count(*) AS n FROM payments WHERE invoice_id = $1", [id])).rows[0].n;
+
+test("totals stay in whole paise", () => {
+  const t = calculateTotals([{ name: "a", qty: 1.5, pricePaise: 6033 }, { name: "b", qty: 0.1, pricePaise: 10 }], 18);
+  assert.deepEqual([t.subtotalPaise, t.taxPaise, t.totalPaise], [9051, 1629, 10680]);
+});
+
+test("financial year changes on 1 April, Indian time", () => {
+  assert.equal(financialYear(new Date("2027-03-31T18:29:59Z")), "26-27");
+  assert.equal(financialYear(new Date("2027-03-31T18:30:00Z")), "27-28");
+});
+
+test("20 simultaneous creates with one key make one invoice", async () => {
+  const shop = await newShop();
+  const body = invoiceBody();
+  const results = await Promise.all(Array.from({ length: 20 }, () => call<Invoice>("POST", "/invoices", body, shop.token)));
+  assert.equal(results.filter((r) => r.status === 201).length, 1);
+  assert.equal(results.filter((r) => r.status === 200).length, 19);
+  assert.equal(new Set(results.map((r) => r.body.id)).size, 1);
+  const jobs = await pool.query("SELECT name FROM pgboss.job WHERE data->>'invoiceId' = $1 ORDER BY name", [results[0]!.body.id]);
+  assert.deepEqual(jobs.rows.map((r) => r.name), ["pdf", "qr"]);
+});
+
+test("numbers have no gaps after a failed create", async () => {
+  const shop = await newShop();
+  const send = boss.send;
+  boss.send = (() => Promise.reject(new Error("queue down"))) as typeof boss.send;
+  const failed = await call("POST", "/invoices", invoiceBody(), shop.token);
+  boss.send = send;
+  assert.equal(failed.status, 500);
+  const { body } = await call<Invoice>("POST", "/invoices", invoiceBody(), shop.token);
+  assert.match(body.number, /\/0001$/);
+});
+
+test("GST applies only once a GSTIN is set", async () => {
+  const shop = await newShop();
+  assert.equal((await newInvoice(shop.token)).totalPaise, 12000);
+  const patched = await call("PATCH", "/me", { gstin: "27ABCDE1234F1Z5" }, shop.token);
+  assert.equal(patched.status, 200);
+  assert.equal((await newInvoice(shop.token)).totalPaise, 14160);
+});
+
+test("a shop cannot read another shop's invoice", async () => {
+  const [a, b] = [await newShop(), await newShop()];
+  const invoice = await newInvoice(a.token);
+  assert.equal((await call("GET", `/invoices/${invoice.id}`, undefined, b.token)).status, 404);
+  assert.equal((await call("GET", `/invoices/${invoice.id}`)).status, 401);
+});
+
+test("PDF is served once ready, and a failure shows Retrying then recovers", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const pdfPath = `/public/${invoice.publicToken}/pdf`;
+  assert.equal((await call("GET", pdfPath)).status, 409);
+
+  const { storage } = await import("../src/storage.ts");
+  const put = storage.put;
+  storage.put = () => Promise.reject(new Error("disk full"));
+  await assert.rejects(makePdf(invoice.id), /disk full/);
+  storage.put = put;
+  assert.equal((await view(invoice.id, shop.token)).pdfStatus, "RETRYING");
+
+  await makePdf(invoice.id);
+  const res = await fetch(config.apiUrl + pdfPath);
+  assert.equal(res.headers.get("content-type"), "application/pdf");
+  assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
+});
+
+test("public page hides private fields", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const { body } = await call<PublicInvoice>("GET", `/public/${invoice.publicToken}`);
+  assert.equal(body.payUrl, `${config.webUrl}/gateway/${invoice.orderId}`);
+  const text = JSON.stringify(body);
+  for (const secret of [invoice.id, shop.id, "9876543210"]) assert.ok(!text.includes(secret));
+});
+
+test("the same webhook sent 10 times at once records one payment and one receipt", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const payload = { event: "payment.captured", orderId: invoice.orderId, paymentId: `pay_${randomUUID()}`, amountPaise: 12000, method: "upi" } as const;
+  const results = await Promise.all(Array.from({ length: 10 }, async () => (await sendWebhook(payload)).json()));
+  assert.equal(results.filter((r) => r.status === "recorded").length, 1);
+  assert.equal(results.filter((r) => r.status === "duplicate").length, 9);
+  assert.equal(await paymentCount(invoice.id), 1);
+  assert.equal((await view(invoice.id, shop.token)).paymentStatus, "PAID");
+  const receipts = await pool.query("SELECT 1 FROM pgboss.job WHERE name = 'receipt' AND data->>'invoiceId' = $1", [invoice.id]);
+  assert.equal(receipts.rowCount, 1);
+  await sendReceipt(invoice.id);
+});
+
+test("bad signature, wrong amount and unknown order never mark an invoice paid", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const payload = { event: "payment.captured", orderId: invoice.orderId, paymentId: `pay_${randomUUID()}`, amountPaise: 12000, method: "upi" } as const;
+  assert.equal((await call("POST", "/webhooks/payment", payload)).status, 401);
+  assert.equal((await sendWebhook({ ...payload, amountPaise: 1 })).status, 422);
+  assert.equal((await sendWebhook({ ...payload, orderId: "order_nope" })).status, 404);
+  assert.equal(await paymentCount(invoice.id), 0);
+  assert.equal((await view(invoice.id, shop.token)).paymentStatus, "UNPAID");
+});
+
+test("a lost webhook is recovered by the recheck job", async () => {
+  const shop = await newShop();
+  const [paid, unpaid] = [await newInvoice(shop.token), await newInvoice(shop.token)];
+  await call("POST", `/fake-gateway/orders/${paid.orderId}/pay`, { dropWebhook: true });
+  assert.equal((await view(paid.id, shop.token)).paymentStatus, "UNPAID");
+
+  await pool.query("UPDATE invoices SET next_payment_check_at = now() WHERE id = ANY($1)", [[paid.id, unpaid.id]]);
+  assert.equal(await recheckPayments(boss), 1);
+  assert.equal((await view(paid.id, shop.token)).paymentStatus, "PAID");
+  assert.equal((await view(unpaid.id, shop.token)).paymentStatus, "UNPAID");
+
+  // The late webhook then changes nothing.
+  await call("POST", `/fake-gateway/orders/${paid.orderId}/pay`, {});
+  assert.equal(await paymentCount(paid.id), 1);
+});
+
+test("free limit holds under concurrency and blocks only new invoices", async () => {
+  const shop = await newShop("FREE");
+  const bodies = Array.from({ length: 10 }, () => invoiceBody());
+  const results = await Promise.all(bodies.map((b) => call<Invoice>("POST", "/invoices", b, shop.token)));
+  const created = results.filter((r) => r.status === 201);
+  assert.equal(created.length, 3);
+  assert.ok(results.filter((r) => r.status !== 201).every((r) => r.status === 403 && r.body.error?.code === "free_limit_reached"));
+
+  const first = created[0]!.body;
+  assert.equal((await view(first.id, shop.token)).number, first.number);
+  assert.equal((await call<{ invoices: unknown[] }>("GET", "/invoices", undefined, shop.token)).body.invoices.length, 3);
+  assert.equal((await call("GET", `/public/${first.publicToken}`)).status, 200);
+  // Retrying an invoice that was already created still returns it.
+  const retry = await call<Invoice>("POST", "/invoices", bodies[results.indexOf(created[0]!)], shop.token);
+  assert.equal(retry.status, 200);
+});
+
+test("list pages through every invoice once, newest first", async () => {
+  const shop = await newShop();
+  for (let i = 0; i < 5; i++) await call("POST", "/invoices", invoiceBody(), shop.token);
+  const seen: string[] = [];
+  let cursor: string | null = "";
+  while (cursor !== null) {
+    const { body }: { body: { invoices: Invoice[]; nextCursor: string | null; unpaidTotalPaise: number } } = await call(
+      "GET", `/invoices?limit=2${cursor && `&cursor=${cursor}`}`, undefined, shop.token);
+    assert.equal(body.unpaidTotalPaise, 60000);
+    seen.push(...body.invoices.map((i) => i.number.slice(-4)));
+    cursor = body.nextCursor;
+  }
+  assert.deepEqual(seen, ["0005", "0004", "0003", "0002", "0001"]);
+});
