@@ -2,20 +2,31 @@
 
 Mobile-first billing for Indian shop owners. Design: [FRONTEND.md](FRONTEND.md), [BACKEND.md](BACKEND.md). API: [API.md](API.md).
 
+Two independent apps. Each has its own `package.json`, dependencies and types; run npm inside each folder.
+
 ```
+api/      Node API, background worker, Postgres setup
 web/      React (Vite)
-api/      Node API + pg-boss worker
-shared/   API types and invoice totals
 ```
 
 ## Run
 
-Needs Node 22.12+.
+Needs Node 22.12+. Use one terminal per process.
+
+**Backend**, in `api/`:
 
 ```sh
 npm install
-docker compose up -d --wait   # or, without Docker: npm run db   (keep it open)
-npm run dev            # web, api and worker
+docker compose up -d --wait   # Postgres. Without Docker: npm run db (keep it open)
+npm run dev                   # API
+npm run worker                # makes PDFs and QR codes, confirms missed payments
+```
+
+**Frontend**, in `web/`:
+
+```sh
+npm install
+npm run dev
 ```
 
 | | |
@@ -24,20 +35,27 @@ npm run dev            # web, api and worker
 | API | http://localhost:4000 |
 | Postgres | localhost:5433 |
 
-Log in with any 10-digit mobile number and OTP `123456`. Override defaults by copying `.env.example` to `.env`.
+Log in with any 10-digit mobile number and OTP `123456`. To override backend defaults, copy `api/.env.example` to `api/.env`.
+
+## Types
+
+`api/src/types.ts` and `web/src/types.ts` are separate. When an endpoint changes, update [API.md](API.md) and both files.
+`web/src/totals.ts` only previews the total on the form; the API computes the saved one in `api/src/totals.ts`.
 
 ## Check
 
 ```sh
-npm run typecheck
-npm test         # needs Postgres; uses its own database, invoicing_test
-npm run load     # needs the app running: 500 creates at once, every webhook sent twice
+npm run typecheck   # in api/ and in web/
+
+# in api/
+npm test            # needs Postgres; uses its own database, invoicing_test
+npm run load        # needs API and worker running: 500 creates at once, every webhook sent twice
 LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
 ```
 
 ## Faked for the demo
 
-OTP, payment gateway, WhatsApp receipts (logged by the worker), and S3 (files go to `.data/files`).
+OTP, payment gateway, WhatsApp receipts (logged by the worker), and S3 (files go to `api/.data/files`).
 The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
