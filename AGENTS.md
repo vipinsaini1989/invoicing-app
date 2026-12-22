@@ -6,12 +6,8 @@ Mobile-first billing for Indian shop owners. `api/` and `web/` are independent a
 
 | File | For |
 |---|---|
-| [doc/kb-frontend.md](doc/kb-frontend.md) | User journey, pages, UI rules |
-| [doc/kb-backend.md](doc/kb-backend.md) | Tables, key flows, scaling plan |
 | [doc/API.md](doc/API.md) | Contract between web and api |
 | [README.md](README.md) | Setup, ports, what is faked or not built |
-
-The kb files are the original design. Where they differ from the code, the code is current.
 
 ## Commands
 

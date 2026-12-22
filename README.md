@@ -1,6 +1,6 @@
 # Invoicing app
 
-Mobile-first billing for Indian shop owners. Design: [doc/kb-frontend.md](doc/kb-frontend.md), [doc/kb-backend.md](doc/kb-backend.md). API: [doc/API.md](doc/API.md).
+Mobile-first billing for Indian shop owners. API: [doc/API.md](doc/API.md).
 
 Two independent apps. Each has its own `package.json`, dependencies and types; run npm inside each folder.
 
