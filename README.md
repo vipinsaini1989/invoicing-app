@@ -14,7 +14,7 @@ Needs Node 22.12+.
 
 ```sh
 npm install
-docker compose up -d   # or, without Docker: npm run db   (keep it open)
+docker compose up -d --wait   # or, without Docker: npm run db   (keep it open)
 npm run dev            # web, api and worker
 ```
 
@@ -32,6 +32,7 @@ Log in with any 10-digit mobile number and OTP `123456`. Override defaults by co
 npm run typecheck
 npm test         # needs Postgres; uses its own database, invoicing_test
 npm run load     # needs the app running: 500 creates at once, every webhook sent twice
+LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
 ```
 
 ## Faked for the demo
