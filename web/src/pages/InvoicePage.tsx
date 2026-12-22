@@ -24,15 +24,16 @@ function whatsappUrl(i: Invoice) {
 export function InvoicePage() {
   const { id = "" } = useParams();
   const { data: invoice, error, retry } = useLoad(() => api.getInvoice(id), [id], pollMs);
-  if (!invoice) return <Screen title="Invoice" back="/invoices"><LoadState error={error} retry={retry} /></Screen>;
+  if (!invoice) return <Screen wide title="Invoice" back="/invoices"><LoadState error={error} retry={retry} /></Screen>;
 
   const paid = invoice.paymentStatus === "PAID";
   return (
     <Screen
+      wide
       title={invoice.number}
       back="/invoices"
       footer={
-        <>
+        <div className="grid gap-2 md:flex md:flex-row-reverse">
           <Button asChild>
             <a href={whatsappUrl(invoice)} target="_blank" rel="noreferrer">Share on WhatsApp</a>
           </Button>
@@ -43,37 +44,39 @@ export function InvoicePage() {
           ) : (
             <Button variant="outline" disabled>PDF is being prepared</Button>
           )}
-        </>
+        </div>
       }
     >
       <div className="flex flex-wrap gap-2" aria-live="polite">
         <PaymentBadge status={invoice.paymentStatus} />
         <PdfBadge status={invoice.pdfStatus} />
       </div>
-      {paid ? (
-        <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
-      ) : (
+      <div className="grid gap-4 md:grid-cols-[20rem_1fr] md:items-start">
+        {paid ? (
+          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
+        ) : (
+          <Card>
+            <CardContent className="grid justify-items-center gap-3 text-base">
+              {invoice.qrSvg ? (
+                // Markup made by our own worker from the payment link, never from user text.
+                <div className="size-50 [&_svg]:size-full" role="img" aria-label="Payment QR code" dangerouslySetInnerHTML={{ __html: invoice.qrSvg }} />
+              ) : (
+                <div className="grid size-50 place-items-center rounded-lg bg-muted text-muted-foreground">Preparing QR…</div>
+              )}
+              <p>Customer scans to pay <strong className="tabular-nums">{formatPaise(invoice.totalPaise)}</strong></p>
+            </CardContent>
+          </Card>
+        )}
         <Card>
-          <CardContent className="grid justify-items-center gap-3 text-base">
-            {invoice.qrSvg ? (
-              // Markup made by our own worker from the payment link, never from user text.
-              <div className="size-50 [&_svg]:size-full" role="img" aria-label="Payment QR code" dangerouslySetInnerHTML={{ __html: invoice.qrSvg }} />
-            ) : (
-              <div className="grid size-50 place-items-center rounded-lg bg-muted text-muted-foreground">Preparing QR…</div>
-            )}
-            <p>Customer scans to pay <strong className="tabular-nums">{formatPaise(invoice.totalPaise)}</strong></p>
+          <CardHeader>
+            <CardTitle className="wrap-anywhere">{invoice.customerName}</CardTitle>
+            <CardDescription>{invoice.customerPhone} · {formatDate(invoice.createdAt)}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <ItemsTable {...invoice} />
           </CardContent>
         </Card>
-      )}
-      <Card>
-        <CardHeader>
-          <CardTitle className="wrap-anywhere">{invoice.customerName}</CardTitle>
-          <CardDescription>{invoice.customerPhone} · {formatDate(invoice.createdAt)}</CardDescription>
-        </CardHeader>
-        <CardContent>
-          <ItemsTable {...invoice} />
-        </CardContent>
-      </Card>
+      </div>
     </Screen>
   );
 }
