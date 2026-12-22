@@ -10,8 +10,10 @@ interface Line {
   name: string;
   qty: string;
   price: string;
+  /** Price came from a past invoice, so a new item name may replace it. */
+  priceFilled: boolean;
 }
-const emptyLine = (key: number): Line => ({ key, name: "", qty: "1", price: "" });
+const emptyLine = (key: number): Line => ({ key, name: "", qty: "1", price: "", priceFilled: false });
 const toItem = (l: Line): InvoiceItemInput => ({
   name: l.name.trim(),
   qty: Number(l.qty) || 0,
@@ -24,6 +26,7 @@ export function NewInvoice() {
   const [idempotencyKey] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
+  const [phoneFilled, setPhoneFilled] = useState(false);
   const [lines, setLines] = useState<Line[]>([emptyLine(0)]);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -39,12 +42,19 @@ export function NewInvoice() {
 
   function changeItemName(line: Line, value: string) {
     const known = suggestions?.items.find((i) => i.name === value);
-    update(line.key, { name: value, ...(known && !line.price && { price: String(known.pricePaise / 100) }) });
+    const canFill = !line.price || line.priceFilled;
+    update(line.key, {
+      name: value,
+      ...(canFill && { price: known ? String(known.pricePaise / 100) : "", priceFilled: !!known }),
+    });
   }
   function changeCustomer(value: string) {
     setName(value);
     const known = suggestions?.customers.find((c) => c.name === value);
-    if (known && !phone) setPhone(known.phone);
+    if (!phone || phoneFilled) {
+      setPhone(known?.phone ?? "");
+      setPhoneFilled(!!known);
+    }
   }
 
   async function submit(e: FormEvent) {
@@ -95,7 +105,7 @@ export function NewInvoice() {
           <label>
             Mobile number
             <input type="tel" inputMode="numeric" required maxLength={10} pattern="[6-9][0-9]{9}" title="10-digit mobile number"
-              autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} />
+              autoComplete="off" value={phone} onChange={(e) => { setPhone(e.target.value.replace(/\D/g, "")); setPhoneFilled(false); }} />
           </label>
         </section>
         <section className="card">
@@ -113,7 +123,7 @@ export function NewInvoice() {
               <label>
                 Price (₹)
                 <input type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} step="0.01" value={line.price}
-                  onChange={(e) => update(line.key, { price: e.target.value })} />
+                  onChange={(e) => update(line.key, { price: e.target.value, priceFilled: false })} />
               </label>
               {lines.length > 1 && (
                 <button type="button" className="icon" style={{ color: "inherit" }} aria-label={`Remove item ${i + 1}`}
