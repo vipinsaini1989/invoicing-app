@@ -4,7 +4,14 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "tsc -p ."
+    "typecheck": "tsc -p .",
+    "db": "tsx scripts/local-db.ts",
+    "dev:api": "tsx watch src/main.ts",
+    "dev:worker": "tsx watch src/worker.ts",
+    "start:api": "tsx src/main.ts",
+    "start:worker": "tsx src/worker.ts",
+    "test": "tsx --test test/*.test.ts",
+    "load": "tsx scripts/load-test.ts"
   },
   "devDependencies": {
     "@types/pdfkit": "^0.17.7",

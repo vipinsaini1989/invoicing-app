@@ -12,7 +12,8 @@
   },
   "scripts": {
     "dev": "concurrently -k -n api,worker,web -c blue,magenta,green \"npm run dev:api -w api\" \"npm run dev:worker -w api\" \"npm run dev -w web\"",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "db": "npm run db -w api"
   },
   "devDependencies": {
     "@types/node": "^26.6.12",
