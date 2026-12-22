@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { useParams } from "react-router";
-import { formatPaise } from "@invoicing/shared";
+import { formatPaise } from "../money.ts";
 import { api } from "../api.ts";
 import { ErrorText, LoadState, Screen } from "../ui.tsx";
 import { useLoad } from "../useLoad.ts";

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Link } from "react-router";
-import { formatPaise, type InvoiceItem, type PaymentStatus, type PdfStatus } from "@invoicing/shared";
+import { formatPaise } from "./money.ts";
+import type { InvoiceItem, PaymentStatus, PdfStatus } from "./types.ts";
 
 export function Screen(props: { title?: ReactNode; back?: string; action?: ReactNode; footer?: ReactNode; children: ReactNode }) {
   return (

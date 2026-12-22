@@ -13,7 +13,7 @@ import type {
   PublicInvoice,
   SuggestionsResponse,
   UpdateBusinessRequest,
-} from "@invoicing/shared";
+} from "./types.ts";
 
 const TOKEN_KEY = "token";
 export const session = {

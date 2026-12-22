@@ -1,5 +1,5 @@
 import { useParams, useSearchParams } from "react-router";
-import { formatPaise } from "@invoicing/shared";
+import { formatPaise } from "../money.ts";
 import { api } from "../api.ts";
 import { formatDate, ItemsTable, LoadState, Screen } from "../ui.tsx";
 import { useLoad } from "../useLoad.ts";

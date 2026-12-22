@@ -1,6 +1,8 @@
 import { type FormEvent, useState } from "react";
 import { Link, useNavigate } from "react-router";
-import { calculateTotals, effectiveTaxRate, formatPaise, type InvoiceItemInput, LIMITS } from "@invoicing/shared";
+import { formatPaise } from "../money.ts";
+import { calculateTotals, effectiveTaxRate, LIMITS } from "../totals.ts";
+import type { InvoiceItemInput } from "../types.ts";
 import { api, RequestError } from "../api.ts";
 import { ErrorText, Screen } from "../ui.tsx";
 import { useLoad } from "../useLoad.ts";

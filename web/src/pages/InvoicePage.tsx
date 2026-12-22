@@ -1,5 +1,6 @@
 import { useParams } from "react-router";
-import { formatPaise, type Invoice } from "@invoicing/shared";
+import { formatPaise } from "../money.ts";
+import type { Invoice } from "../types.ts";
 import { api } from "../api.ts";
 import { formatDate, ItemsTable, LoadState, PaymentBadge, PdfBadge, Screen } from "../ui.tsx";
 import { useLoad } from "../useLoad.ts";

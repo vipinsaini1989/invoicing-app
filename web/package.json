@@ -15,7 +15,6 @@
     "vite": "^8.4.5"
   },
   "dependencies": {
-    "@invoicing/shared": "*",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^8.5.5"
