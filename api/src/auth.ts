@@ -75,6 +75,16 @@ export async function createSession(businessId: string): Promise<string> {
   return token;
 }
 
+async function me(business: Business): Promise<MeResponse> {
+  return {
+    business,
+    usage: {
+      invoicesThisMonth: await invoicesThisMonth(pool, business.id),
+      monthlyLimit: business.plan === "FREE" ? config.freeMonthlyInvoices : null,
+    },
+  };
+}
+
 export function authRoutes(app: FastifyInstance, limits: RateLimits): void {
   app.post("/auth/otp", async (req, reply) => {
     const { phone } = z.object({ phone: phoneSchema }).parse(req.body);
@@ -109,15 +119,14 @@ export function authRoutes(app: FastifyInstance, limits: RateLimits): void {
     return reply.code(204).send();
   });
 
-  app.get("/me", async (req): Promise<MeResponse> => {
-    const business = await requireBusiness(req);
-    return {
-      business,
-      usage: {
-        invoicesThisMonth: await invoicesThisMonth(pool, business.id),
-        monthlyLimit: business.plan === "FREE" ? config.freeMonthlyInvoices : null,
-      },
-    };
+  app.get("/me", async (req): Promise<MeResponse> => me(await requireBusiness(req)));
+
+  // Demo only: a real app changes the plan when the subscription payment is confirmed, never on request.
+  app.post("/me/plan", async (req): Promise<MeResponse> => {
+    const { id } = await requireBusiness(req);
+    const { plan } = z.object({ plan: z.enum(["FREE", "PAID"]) }).parse(req.body);
+    const { rows } = await pool.query("UPDATE businesses SET plan = $2 WHERE id = $1 RETURNING *", [id, plan]);
+    return me(toBusiness(rows[0]));
   });
 
   app.patch("/me", async (req): Promise<Business> => {

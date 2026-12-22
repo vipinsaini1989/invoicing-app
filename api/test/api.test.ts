@@ -6,7 +6,7 @@ import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { decideWorkers } from "../src/scaling.ts";
 import { calculateTotals } from "../src/totals.ts";
-import type { Invoice, LoginResponse, PublicInvoice } from "../src/types.ts";
+import type { Invoice, LoginResponse, MeResponse, PublicInvoice } from "../src/types.ts";
 
 const { config } = await import("../src/config.ts");
 // A static import of anything that reads config would load it before setup.ts is done.
@@ -445,6 +445,25 @@ test("free limit holds under concurrency and blocks only new invoices", async ()
   // Retrying an invoice that was already created still returns it.
   const retry = await call<Invoice>("POST", "/invoices", bodies[results.indexOf(created[0]!)], shop.token);
   assert.equal(retry.status, 200);
+});
+
+test("upgrading lifts the free limit, and going back keeps every invoice", async () => {
+  const shop = await newShop("FREE");
+  const create = async () => (await call("POST", "/invoices", invoiceBody(), shop.token)).status;
+  const plan = (to: string, token?: string) => call<MeResponse>("POST", "/me/plan", { plan: to }, token);
+  for (const expected of [201, 201, 201, 403]) assert.equal(await create(), expected);
+
+  const paid = await plan("PAID", shop.token);
+  assert.deepEqual([paid.body.business.plan, paid.body.usage], ["PAID", { invoicesThisMonth: 3, monthlyLimit: null }]);
+  assert.equal(await create(), 201);
+
+  const free = await plan("FREE", shop.token);
+  assert.deepEqual(free.body.usage, { invoicesThisMonth: 4, monthlyLimit: 3 });
+  assert.equal(await create(), 403);
+  assert.equal((await call<{ invoices: unknown[] }>("GET", "/invoices", undefined, shop.token)).body.invoices.length, 4);
+
+  assert.equal((await plan("GOLD", shop.token)).status, 400);
+  assert.equal((await plan("PAID")).status, 401);
 });
 
 test("list pages through every invoice once, newest first", async () => {

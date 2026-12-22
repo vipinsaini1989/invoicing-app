@@ -65,6 +65,7 @@ Errors: `400 invalid_request`, `401 bad_signature`, `404 not_found` (unknown ord
 | `POST /auth/login` | `LoginRequest` → `LoginResponse`; `401 wrong_otp`, `422 shop_name_required` |
 | `POST /auth/logout` | → `204` |
 | `GET /me` | → `MeResponse` |
+| `POST /me/plan` | `ChangePlanRequest` → `MeResponse`. Demo only: no payment is taken |
 | `PATCH /me` | `UpdateBusinessRequest` → `Business` |
 | `GET /invoices?cursor=&limit=` | → `ListInvoicesResponse`, newest first |
 | `GET /suggestions` | → `SuggestionsResponse` (recent customers and items) |
