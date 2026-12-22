@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { PlusIcon, XIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { formatPaise } from "@/money.ts";
@@ -27,6 +27,14 @@ const toItem = (l: Line): InvoiceItemInput => ({
   qty: Number(l.qty) || 0,
   pricePaise: Math.round((Number(l.price) || 0) * 100),
 });
+
+// "any" makes the arrows move by 1 while still allowing 1.5 kg or ₹44.50.
+const numberInput = {
+  step: "any",
+  onKeyDown: (e: KeyboardEvent) => {
+    if (["-", "+", "e", "E"].includes(e.key)) e.preventDefault();
+  },
+};
 
 export function NewInvoice() {
   const navigate = useNavigate();
@@ -67,6 +75,11 @@ export function NewInvoice() {
 
   async function submit(e: FormEvent) {
     e.preventDefault();
+    const noQty = lines.findIndex((l) => toItem(l).qty <= 0);
+    if (noQty >= 0) {
+      setError(`Enter a quantity for item ${noQty + 1}`);
+      return;
+    }
     setBusy(true);
     setError("");
     try {
@@ -141,13 +154,13 @@ export function NewInvoice() {
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`qty-${line.key}`}>Qty</FieldLabel>
-                  <Input id={`qty-${line.key}`} type="number" inputMode="decimal" required min="0.001" max={LIMITS.maxQty} step="0.001"
-                    value={line.qty} onChange={(e) => update(line.key, { qty: e.target.value })} />
+                  <Input id={`qty-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxQty} {...numberInput}
+                    value={line.qty} onChange={(e) => update(line.key, { qty: e.target.value.replace("-", "") })} />
                 </Field>
                 <Field>
                   <FieldLabel htmlFor={`price-${line.key}`}>Price (₹)</FieldLabel>
-                  <Input id={`price-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} step="0.01"
-                    value={line.price} onChange={(e) => update(line.key, { price: e.target.value, priceFilled: false })} />
+                  <Input id={`price-${line.key}`} type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} {...numberInput}
+                    value={line.price} onChange={(e) => update(line.key, { price: e.target.value.replace("-", ""), priceFilled: false })} />
                 </Field>
                 {lines.length > 1 && (
                   <Button type="button" variant="ghost" size="icon" aria-label={`Remove item ${i + 1}`}
