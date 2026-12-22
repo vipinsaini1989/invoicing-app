@@ -2,47 +2,11 @@
 // Uses its own temporary database and worker, so nothing else needs to be running except Postgres.
 // Usage: npm run load:fair
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
-import { rm } from "node:fs/promises";
-import pg from "pg";
+import { cleanUp, create, newShop, pool } from "./bench.ts";
 
 const BULK = Number(process.env.FAIR_BULK ?? 500);
 const SMALL_SHOPS = 10;
 const TIMEOUT_MS = 30_000;
-const DB = "invoicing_fairness";
-
-const url = new URL(process.env.DATABASE_URL ?? "postgres://postgres:password@localhost:5433/postgres");
-url.pathname = "/postgres";
-const admin = new pg.Client({ connectionString: url.href });
-await admin.connect();
-await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
-await admin.query(`CREATE DATABASE ${DB}`);
-url.pathname = `/${DB}`;
-Object.assign(process.env, { DATABASE_URL: url.href, STORAGE_DIR: ".data/fairness-files", WORKER_METRICS_PORT: "0" });
-
-const { config } = await import("../src/config.ts");
-const { migrate, pool } = await import("../src/db.ts");
-const { toBusiness } = await import("../src/auth.ts");
-const { createInvoice } = await import("../src/invoices.ts");
-const { createBoss, startBoss } = await import("../src/queue.ts");
-
-await migrate();
-const boss = createBoss("api");
-await startBoss(boss);
-
-let nextPhone = 9200000000;
-async function newShop() {
-  const { rows } = await pool.query("INSERT INTO businesses (name, phone, plan) VALUES ('Shop', $1, 'PAID') RETURNING *", [
-    String(nextPhone++),
-  ]);
-  return toBusiness(rows[0]);
-}
-const create = (shop: Awaited<ReturnType<typeof newShop>>) =>
-  createInvoice(boss, shop, {
-    idempotencyKey: randomUUID(),
-    customer: { name: "Ravi", phone: "9876543210" },
-    items: [{ name: "Rice", qty: 2, pricePaise: 6000 }],
-  });
 
 /** Queues everything first, then starts a worker, so the backlog is the same on every run. */
 async function run(smallShops: number) {
@@ -55,7 +19,10 @@ async function run(smallShops: number) {
     small.push(shop.id);
   }
   const ids = [bulk.id, ...small];
-  const worker = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], { stdio: ["ignore", "ignore", "inherit"] });
+  const worker = spawn(process.execPath, ["--import", "tsx", "src/worker.ts"], {
+    stdio: ["ignore", "ignore", "inherit"],
+    env: { ...process.env, WORKER_METRICS_PORT: "0" },
+  });
   const deadline = Date.now() + TIMEOUT_MS;
   let left = 1;
   while (left > 0 && Date.now() < deadline) {
@@ -81,11 +48,7 @@ console.log(`Small shops, last PDF ready:      ${mixed.small === null ? "NONE FI
 console.log(`Bulk shop, all ${BULK} PDFs ready:    ${seconds(mixed, mixed.bulk)}`);
 console.log(`Bulk shop alone, all PDFs ready:  ${seconds(alone, alone.bulk)}`);
 
-await boss.stop({ graceful: false });
-await pool.end();
-await admin.query(`DROP DATABASE ${DB} WITH (FORCE)`);
-await admin.end();
-await rm(config.storageDir, { recursive: true, force: true });
+await cleanUp();
 const ok = !mixed.left && !alone.left && mixed.small !== null && mixed.small < mixed.bulk / 2;
 console.log(`${ok ? "PASS" : "FAIL"}  small shops don't wait behind the bulk shop`);
 process.exit(ok ? 0 : 1);
