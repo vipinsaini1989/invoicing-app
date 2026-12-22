@@ -40,6 +40,20 @@ Without Docker, Valkey needs `brew install valkey`. If it isn't running, the app
 
 Log in with any 10-digit mobile number and OTP `123456`. To override backend defaults, copy `api/.env.example` to `api/.env`.
 
+## Monitoring (optional)
+
+```sh
+brew install prometheus grafana
+npm run monitoring   # in api/; the first start downloads a Grafana plugin
+```
+
+| | |
+|---|---|
+| Dashboard (Grafana) | http://localhost:3000 |
+| Alerts (Prometheus) | http://localhost:9090/alerts |
+
+The API and worker show their numbers at `/metrics` on ports 9101 and 9102, on this machine only. Settings, alerts and the dashboard are in `api/monitoring/`. To see the queue rise and drain, run `npm run load` with the dashboard open.
+
 ## Types
 
 `api/src/types.ts` and `web/src/types.ts` are separate. When an endpoint changes, update [doc/API.md](doc/API.md) and both files.
@@ -65,6 +79,7 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 ## Not built
 
 - Worker autoscaling
+- Sending alerts by phone or email; they only show in Prometheus
 - Partial payments, and undoing a cash payment
 - A screen for payments that need review; they are in `payments.review_reason`
 - Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
