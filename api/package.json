@@ -14,7 +14,8 @@
     "start:worker": "tsx src/worker.ts",
     "typecheck": "tsc -p .",
     "test": "tsx --test test/*.test.ts",
-    "load": "tsx scripts/load-test.ts"
+    "load": "tsx scripts/load-test.ts",
+    "load:fair": "tsx scripts/fairness-test.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.1",
