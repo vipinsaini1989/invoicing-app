@@ -1,8 +1,15 @@
 import { useParams, useSearchParams } from "react-router";
-import { formatPaise } from "../money.ts";
-import { api } from "../api.ts";
-import { formatDate, ItemsTable, LoadState, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { formatPaise } from "@/money.ts";
+import { api } from "@/api.ts";
+import { ItemsTable } from "@/components/items-table";
+import { LoadState } from "@/components/load-state";
+import { PaidNotice } from "@/components/paid-notice";
+import { Screen } from "@/components/screen";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDate } from "@/date.ts";
+import { useLoad } from "@/useLoad.ts";
 
 export function PublicPage() {
   const { token = "" } = useParams();
@@ -26,42 +33,47 @@ export function PublicPage() {
       footer={
         <>
           {!paid && !returnedFromPayment && (
-            <button disabled={!invoice.payUrl} onClick={goPay}>
+            <Button disabled={!invoice.payUrl} onClick={goPay}>
               {invoice.payUrl ? `Pay ${formatPaise(invoice.totalPaise)}` : "Preparing payment…"}
-            </button>
+            </Button>
           )}
           {invoice.pdfStatus === "READY" && (
-            <a className="button secondary" href={api.pdfUrl(token)} target="_blank" rel="noreferrer">Download PDF</a>
+            <Button asChild variant="outline">
+              <a href={api.pdfUrl(token)} target="_blank" rel="noreferrer">Download PDF</a>
+            </Button>
           )}
         </>
       }
     >
-      <div aria-live="polite">
+      <div className="empty:hidden" aria-live="polite">
         {paid ? (
-          <div className="paid-mark">
-            <div className="big num">{formatPaise(invoice.totalPaise)}</div>
-            <div>Paid on {formatDate(invoice.paidAt!)}</div>
-          </div>
+          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
         ) : returnedFromPayment ? (
-          <div className="notice">
-            <strong>Confirming payment…</strong>
-            <p className="small">This can take a few minutes. You don't need to pay again if money has left your account.</p>
-          </div>
+          <Alert variant="warning" role="status">
+            <AlertTitle>Confirming payment…</AlertTitle>
+            <AlertDescription>
+              This can take a few minutes. You don't need to pay again if money has left your account.
+            </AlertDescription>
+          </Alert>
         ) : null}
       </div>
-      <section className="card">
-        <div>
-          <h2>Invoice {invoice.number}</h2>
-          <p className="muted small wrap">For {invoice.customerName} · {formatDate(invoice.createdAt)}</p>
-        </div>
-        <ItemsTable {...invoice} />
-      </section>
-      <p className="muted small wrap">
+      <Card>
+        <CardHeader>
+          <CardTitle>Invoice {invoice.number}</CardTitle>
+          <CardDescription className="wrap-anywhere">For {invoice.customerName} · {formatDate(invoice.createdAt)}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ItemsTable {...invoice} />
+        </CardContent>
+      </Card>
+      <p className="text-sm wrap-anywhere text-muted-foreground">
         {invoice.shop.address && <>{invoice.shop.address}<br /></>}
-        Phone: <a href={`tel:+91${invoice.shop.phone}`}>{invoice.shop.phone}</a>
+        Phone: <a className="text-primary underline" href={`tel:+91${invoice.shop.phone}`}>{invoice.shop.phone}</a>
         {invoice.shop.gstin && <><br />GSTIN: {invoice.shop.gstin}</>}
       </p>
-      {returnedFromPayment && !paid && <a href={`/i/${token}`}>I haven't paid yet</a>}
+      {returnedFromPayment && !paid && (
+        <Button asChild variant="link"><a href={`/i/${token}`}>I haven't paid yet</a></Button>
+      )}
     </Screen>
   );
 }
