@@ -13,7 +13,7 @@ const httpDuration = new Histogram({
   name: "http_request_duration_seconds",
   help: "Time to answer a request",
   labelNames: ["method", "route", "status"],
-  buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 2.5, 5],
+  buckets: [0.01, 0.05, 0.1, 0.25, 0.5, 1, 1.5, 2, 3, 5, 10],
 });
 
 const jobDuration = new Histogram({
@@ -32,6 +32,8 @@ export const pdfReady = new Histogram({
 
 /** Counts and times every request by its route pattern, e.g. /invoices/:id. */
 export function measureRequests(app: FastifyInstance): void {
+  // Alerts look for an increase, so the first rejected webhook only shows if the count starts at 0.
+  for (const status of [400, 401, 404, 500]) httpDuration.zero({ method: "POST", route: "/webhooks/payment", status });
   app.addHook("onResponse", async (req, reply) => {
     const labels = { method: req.method, route: req.routeOptions.url ?? "unknown", status: reply.statusCode };
     httpDuration.observe(labels, reply.elapsedTime / 1000);
