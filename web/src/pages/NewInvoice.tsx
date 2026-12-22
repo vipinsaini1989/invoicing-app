@@ -3,9 +3,10 @@ import { PlusIcon, XIcon } from "lucide-react";
 import { Link, useNavigate } from "react-router";
 import { formatPaise } from "@/money.ts";
 import { calculateTotals, effectiveTaxRate, LIMITS } from "@/totals.ts";
-import type { InvoiceItemInput } from "@/types.ts";
+import type { InvoiceItemInput, SuggestionsResponse } from "@/types.ts";
 import { api, RequestError } from "@/api.ts";
 import { Screen } from "@/components/screen";
+import { SuggestInput } from "@/components/suggest-input";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent } from "@/components/ui/card";
@@ -73,17 +74,15 @@ export function NewInvoice() {
   const update = (key: number, change: Partial<Line>) =>
     setLines((all) => all.map((l) => (l.key === key ? { ...l, ...change } : l)));
 
-  function changeItemName(line: Line, value: string) {
-    const known = suggestions?.items.find((i) => i.name === value);
+  function changeItemName(line: Line, value: string, known?: SuggestionsResponse["items"][number]) {
     const canFill = !line.price || line.priceFilled;
     update(line.key, {
       name: value,
       ...(canFill && { price: known ? String(known.pricePaise / 100) : "", priceFilled: !!known }),
     });
   }
-  function changeCustomer(value: string) {
+  function changeCustomer(value: string, known?: SuggestionsResponse["customers"][number]) {
     setName(value);
-    const known = suggestions?.customers.find((c) => c.name === value);
     if (!phone || phoneFilled) {
       setPhone(known?.phone ?? "");
       setPhoneFilled(!!known);
@@ -151,8 +150,8 @@ export function NewInvoice() {
             <FieldGroup className="gap-4 md:grid md:grid-cols-2">
               <Field>
                 <FieldLabel htmlFor="customer">Customer name</FieldLabel>
-                <Input id="customer" list="customers" autoFocus required maxLength={100} autoComplete="off" value={name}
-                  onChange={(e) => changeCustomer(e.target.value)} />
+                <SuggestInput id="customer" autoFocus required maxLength={100} value={name}
+                  suggestions={suggestions?.customers ?? []} detail={(c) => c.phone} onChange={changeCustomer} />
               </Field>
               <Field>
                 <FieldLabel htmlFor="phone">Mobile number</FieldLabel>
@@ -180,8 +179,9 @@ export function NewInvoice() {
               >
                 <Field className="col-span-full md:col-span-1">
                   <FieldLabel className="md:sr-only" htmlFor={`item-${line.key}`}>Item {i + 1}</FieldLabel>
-                  <Input id={`item-${line.key}`} list="items" required maxLength={200} autoComplete="off" value={line.name}
-                    onChange={(e) => changeItemName(line, e.target.value)} />
+                  <SuggestInput id={`item-${line.key}`} required maxLength={200} value={line.name}
+                    suggestions={suggestions?.items ?? []} detail={(item) => formatPaise(item.pricePaise)}
+                    onChange={(value, known) => changeItemName(line, value, known)} />
                 </Field>
                 <Field>
                   <FieldLabel className="md:sr-only" htmlFor={`qty-${line.key}`}>Qty</FieldLabel>
@@ -209,8 +209,6 @@ export function NewInvoice() {
             )}
           </CardContent>
         </Card>
-        <datalist id="customers">{suggestions?.customers.map((c) => <option key={c.name + c.phone} value={c.name}>{c.phone}</option>)}</datalist>
-        <datalist id="items">{suggestions?.items.map((i) => <option key={i.name} value={i.name}>{formatPaise(i.pricePaise)}</option>)}</datalist>
       </Screen>
     </form>
   );
