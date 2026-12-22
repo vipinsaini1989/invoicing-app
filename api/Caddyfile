@@ -1,0 +1,24 @@
+# Load balancer for npm run apis. Ports come from src/api-servers.ts.
+{
+	admin off
+	persist_config off
+	auto_https off
+	servers {
+		# The web server in front passes on the visitor's IP, which rate limits need.
+		trusted_proxies static 127.0.0.1/32 ::1/128
+	}
+}
+
+http://:{$LB_PORT} {
+	reverse_proxy 127.0.0.1:{$API_1_PORT} 127.0.0.1:{$API_2_PORT} {
+		lb_policy least_conn
+		# A server that can't be reached is skipped at once, and the request goes to the other one.
+		# Requests that already reached a server are never sent twice from here.
+		lb_try_duration 3s
+		fail_duration 2s
+		# /health also fails while a server is about to stop, so new requests go elsewhere first.
+		health_uri /health
+		health_interval 500ms
+		health_timeout 2s
+	}
+}

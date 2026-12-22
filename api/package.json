@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/main.ts",
+    "apis": "tsx src/api-servers.ts",
     "worker": "tsx watch src/worker.ts",
     "workers": "tsx src/autoscaler.ts",
     "db": "tsx scripts/local-db.ts",
@@ -19,7 +20,8 @@
     "test": "tsx --test test/*.test.ts",
     "load": "tsx scripts/load-test.ts",
     "load:fair": "tsx scripts/fairness-test.ts",
-    "load:scale": "tsx scripts/scaling-test.ts"
+    "load:scale": "tsx scripts/scaling-test.ts",
+    "load:failover": "tsx scripts/failover-test.ts"
   },
   "dependencies": {
     "@fontsource/noto-sans": "^5.3.1",

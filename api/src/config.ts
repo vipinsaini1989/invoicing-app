@@ -17,6 +17,8 @@ export const config = {
   databaseUrl: env.DATABASE_URL ?? "postgres://postgres:password@localhost:5433/invoicing",
   dbPoolSize: Number(env.DB_POOL_SIZE ?? 20),
   queuePoolSize: Number(env.QUEUE_POOL_SIZE ?? 10),
+  /** On stop, how long /health says no before requests are refused. Behind a load balancer only. */
+  drainMs: Number(env.DRAIN_MS ?? 0),
   valkeyUrl: env.VALKEY_URL ?? "redis://localhost:6379",
   rateLimitPrefix: env.RATE_LIMIT_PREFIX ?? "limit",
   apiPort: Number(env.API_PORT ?? 4000),

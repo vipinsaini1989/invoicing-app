@@ -193,13 +193,18 @@ test("with Valkey down, billing works and logins are still limited", async () =>
   assert.equal(rightOtp.status, 200);
 });
 
-test("health fails when the database does", async () => {
+test("health fails when the database does, or when the server is about to stop", async () => {
   const health = () => call<{ ok: boolean }>("GET", "/health");
   assert.deepEqual([(await health()).status, (await health()).body], [200, { ok: true }]);
   const query = pool.query;
   pool.query = (() => Promise.reject(new Error("database down"))) as unknown as typeof pool.query;
   const down = await health().finally(() => (pool.query = query));
   assert.deepEqual([down.status, down.body], [503, { ok: false }]);
+
+  // About to stop: health says no, but requests still work until the load balancer has moved on.
+  app.draining = true;
+  const [draining, stillServed] = await Promise.all([health(), call("GET", "/public/nope")]).finally(() => (app.draining = false));
+  assert.deepEqual([draining.status, stillServed.status], [503, 404]);
 });
 
 test("metrics show requests by route, queue wait and payments to review, and nothing private", async () => {

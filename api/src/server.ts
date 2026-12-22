@@ -13,9 +13,17 @@ import { publicRoutes } from "./public.ts";
 import { createRateLimits } from "./rate-limit.ts";
 import { config } from "./config.ts";
 
+declare module "fastify" {
+  interface FastifyInstance {
+    /** True once this server is about to stop. */
+    draining: boolean;
+  }
+}
+
 export function buildServer(boss: PgBoss, valkeyUrl = config.valkeyUrl): FastifyInstance {
   // Believe X-Forwarded-For only from a proxy on this machine; anyone else could fake their IP.
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "warn" }, trustProxy: "loopback" });
+  app.decorate("draining", false);
   const limits = createRateLimits(valkeyUrl);
   app.addHook("onClose", async () => limits.close());
 
@@ -38,6 +46,7 @@ export function buildServer(boss: PgBoss, valkeyUrl = config.valkeyUrl): Fastify
 
   // For a load balancer: false means "send requests elsewhere". Valkey is left out, as we work without it.
   app.get("/health", async (req, reply) => {
+    if (app.draining) return reply.code(503).send({ ok: false });
     try {
       const timeout = AbortSignal.timeout(2000);
       await Promise.race([

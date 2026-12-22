@@ -125,7 +125,7 @@ export function financialYear(date: Date): string {
 }
 
 // Half the pool, so lists, customer pages and webhooks always find a free connection.
-const MAX_CREATES = 10;
+const MAX_CREATES = Math.floor(config.dbPoolSize / 2);
 let activeCreates = 0;
 const waitingCreates: (() => void)[] = [];
 
