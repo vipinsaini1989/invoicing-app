@@ -6,7 +6,7 @@ Two independent apps. Each has its own `package.json`, dependencies and types; r
 
 ```
 api/      Node API, background worker, Postgres setup
-web/      React (Vite)
+web/      React (Vite), Tailwind, shadcn/ui
 ```
 
 ## Run
