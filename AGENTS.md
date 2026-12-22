@@ -6,7 +6,6 @@ Mobile-first billing for Indian shop owners. `api/` and `web/` are independent a
 
 | File | For |
 |---|---|
-| [doc/REQUIREMENT.md](doc/REQUIREMENT.md) | Original requirement |
 | [doc/kb-frontend.md](doc/kb-frontend.md) | User journey, pages, UI rules |
 | [doc/kb-backend.md](doc/kb-backend.md) | Tables, key flows, scaling plan |
 | [doc/API.md](doc/API.md) | Contract between web and api |
