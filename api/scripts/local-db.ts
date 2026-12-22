@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { config } from "../src/config.ts";
 
 const url = new URL(config.databaseUrl);
-const databaseDir = fileURLToPath(new URL("../../.data/pg", import.meta.url));
+const databaseDir = fileURLToPath(new URL("../.data/pg", import.meta.url));
 const db = new EmbeddedPostgres({
   databaseDir,
   port: Number(url.port),
