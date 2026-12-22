@@ -100,6 +100,24 @@ export function financialYear(date: Date): string {
   return `${String(start % 100).padStart(2, "0")}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
+// Half the pool, so lists, customer pages and webhooks always find a free connection.
+const MAX_CREATES = 10;
+let activeCreates = 0;
+const waitingCreates: (() => void)[] = [];
+
+async function withCreateSlot<T>(fn: () => Promise<T>): Promise<T> {
+  if (activeCreates < MAX_CREATES) activeCreates++;
+  else await new Promise<void>((resolve) => waitingCreates.push(resolve));
+  try {
+    return await fn();
+  } finally {
+    // Hand the slot straight to the next in line, or free it.
+    const next = waitingCreates.shift();
+    if (next) next();
+    else activeCreates--;
+  }
+}
+
 const lastCreate = new Map<string, Promise<unknown>>();
 
 /**
@@ -107,7 +125,7 @@ const lastCreate = new Map<string, Promise<unknown>>();
  * database, but waiting there holds a connection, so one shop's burst would stall every other shop.
  */
 function inShopOrder<T>(businessId: string, fn: () => Promise<T>): Promise<T> {
-  const run = (lastCreate.get(businessId) ?? Promise.resolve()).then(fn);
+  const run = (lastCreate.get(businessId) ?? Promise.resolve()).then(() => withCreateSlot(fn));
   const settled = run.catch(() => {}).then(() => {
     if (lastCreate.get(businessId) === settled) lastCreate.delete(businessId);
   });
