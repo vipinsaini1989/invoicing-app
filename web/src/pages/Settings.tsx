@@ -1,8 +1,14 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { api, session } from "../api.ts";
-import { ErrorText, LoadState, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { api, session } from "@/api.ts";
+import { LoadState } from "@/components/load-state";
+import { Screen } from "@/components/screen";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Field, FieldDescription, FieldError, FieldGroup, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { useLoad } from "@/useLoad.ts";
 
 export function Settings() {
   const navigate = useNavigate();
@@ -52,30 +58,51 @@ export function Settings() {
 
   return (
     <Screen title="Settings" back="/invoices">
-      <form className="card" onSubmit={save}>
-        <label>Shop name<input required maxLength={100} value={form.name} onChange={(e) => set({ name: e.target.value })} /></label>
-        <label>Address (optional)<textarea rows={2} maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} /></label>
-        <label>GSTIN (optional)<input maxLength={15} autoCapitalize="characters" value={form.gstin} onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} /></label>
-        <label>
-          GST rate (%)
-          <input type="number" inputMode="decimal" required min="0" max="40" step="0.01" value={form.tax} onChange={(e) => set({ tax: e.target.value })} />
-        </label>
-        <p className="muted small">GST is added to new invoices only when a GSTIN is saved.</p>
-        <ErrorText>{saveError}</ErrorText>
-        {message && <p role="status">{message}</p>}
-        <button disabled={busy}>Save</button>
-      </form>
-      <section className="card">
-        <h2>{business.plan === "FREE" ? "Free plan" : "Paid plan"}</h2>
-        <p>
+      <Card>
+        <CardContent>
+          <form onSubmit={save}>
+            <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="name">Shop name</FieldLabel>
+                <Input id="name" required maxLength={100} value={form.name} onChange={(e) => set({ name: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="address">Address (optional)</FieldLabel>
+                <Textarea id="address" rows={2} maxLength={300} value={form.address} onChange={(e) => set({ address: e.target.value })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="gstin">GSTIN (optional)</FieldLabel>
+                <Input id="gstin" maxLength={15} autoCapitalize="characters" value={form.gstin}
+                  onChange={(e) => set({ gstin: e.target.value.toUpperCase() })} />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor="tax">GST rate (%)</FieldLabel>
+                <Input id="tax" type="number" inputMode="decimal" required min="0" max="40" step="0.01" value={form.tax}
+                  onChange={(e) => set({ tax: e.target.value })} />
+                <FieldDescription>GST is added to new invoices only when a GSTIN is saved.</FieldDescription>
+              </Field>
+              {saveError && <FieldError>{saveError}</FieldError>}
+              {message && <p role="status" className="text-success-foreground">{message}</p>}
+              <Button type="submit" disabled={busy}>Save</Button>
+            </FieldGroup>
+          </form>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>{business.plan === "FREE" ? "Free plan" : "Paid plan"}</CardTitle>
+        </CardHeader>
+        <CardContent className="text-base">
           {usage.invoicesThisMonth} {usage.monthlyLimit ? `of ${usage.monthlyLimit} ` : ""}invoices used this month
-        </p>
-      </section>
-      <section className="card">
-        <h2>Payments</h2>
-        <p className="muted">Demo gateway connected. No setup needed.</p>
-      </section>
-      <button className="plain" onClick={logout}>Log out</button>
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Payments</CardTitle>
+        </CardHeader>
+        <CardContent className="text-base text-muted-foreground">Demo gateway connected. No setup needed.</CardContent>
+      </Card>
+      <Button variant="ghost" onClick={logout}>Log out</Button>
     </Screen>
   );
 }
