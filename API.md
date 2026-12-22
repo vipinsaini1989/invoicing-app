@@ -48,6 +48,7 @@ Errors: `401 bad_signature`, `404 not_found` (unknown order), `422 amount_mismat
 | `GET /invoices?cursor=&limit=` | → `ListInvoicesResponse`, newest first |
 | `GET /suggestions` | → `SuggestionsResponse` (recent customers and items) |
 | `GET /public/:token/pdf` | → PDF file; `409 not_ready` |
+| `GET /health` | → `{ "ok": true }` |
 
 ## Fake gateway (demo only)
 
