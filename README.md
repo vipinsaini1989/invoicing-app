@@ -90,10 +90,7 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
 
-- A standby database; Postgres is still a single point of failure
-- Autoscaling across machines; `npm run workers` only adds workers on one
 - Sending alerts by phone or email; they only show in Prometheus
 - Partial payments, and undoing a cash payment
 - A screen for payments that need review; they are in `payments.review_reason`
-- Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
 - PDF fonts beyond Latin and Devanagari
