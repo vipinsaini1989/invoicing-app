@@ -1,9 +1,16 @@
 import { useState } from "react";
+import { PlusIcon } from "lucide-react";
 import { Link, Navigate } from "react-router";
-import { formatPaise } from "../money.ts";
-import { api } from "../api.ts";
-import { ErrorText, formatDate, LoadState, PaymentBadge, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { formatPaise } from "@/money.ts";
+import { api } from "@/api.ts";
+import { LoadState } from "@/components/load-state";
+import { Screen } from "@/components/screen";
+import { PaymentBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { FieldError } from "@/components/ui/field";
+import { formatDate } from "@/date.ts";
+import { useLoad } from "@/useLoad.ts";
 
 export function InvoiceList() {
   const { data, setData, error, retry } = useLoad(() => api.listInvoices(), []);
@@ -29,35 +36,37 @@ export function InvoiceList() {
   return (
     <Screen
       title="Invoices"
-      action={<Link className="button plain" to="/settings">Settings</Link>}
-      footer={<Link className="button" to="/invoices/new">New invoice</Link>}
+      action={<Button asChild variant="ghost"><Link to="/settings">Settings</Link></Button>}
+      footer={<Button asChild><Link to="/invoices/new"><PlusIcon />New invoice</Link></Button>}
     >
       {!data ? (
         <LoadState error={error} retry={retry} />
       ) : (
         <>
           <div>
-            <div className="big num">{formatPaise(data.unpaidTotalPaise)}</div>
-            <div className="muted">unpaid</div>
+            <div className="text-3xl font-bold tabular-nums">{formatPaise(data.unpaidTotalPaise)}</div>
+            <div className="text-muted-foreground">unpaid</div>
           </div>
-          <ul className="list">
-            {data.invoices.map((i) => (
-              <li key={i.id}>
-                <Link to={`/invoices/${i.id}`}>
-                  <div className="grow">
-                    <div className="wrap">{i.customerName}</div>
-                    <div className="muted small">{i.number} · {formatDate(i.createdAt)}</div>
-                  </div>
-                  <div className="end">
-                    <span className="num">{formatPaise(i.totalPaise)}</span>
-                    <PaymentBadge status={i.paymentStatus} />
-                  </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-          <ErrorText>{moreError}</ErrorText>
-          {data.nextCursor && <button className="secondary" disabled={busy} onClick={loadMore}>Show older invoices</button>}
+          <Card className="py-0">
+            <ul className="divide-y text-base">
+              {data.invoices.map((i) => (
+                <li key={i.id}>
+                  <Link to={`/invoices/${i.id}`} className="flex gap-3 px-4 py-3 outline-none hover:bg-accent/50 focus-visible:bg-accent">
+                    <div className="min-w-0 flex-1">
+                      <div className="wrap-anywhere">{i.customerName}</div>
+                      <div className="text-sm text-muted-foreground">{i.number} · {formatDate(i.createdAt)}</div>
+                    </div>
+                    <div className="grid justify-items-end gap-1">
+                      <span className="tabular-nums">{formatPaise(i.totalPaise)}</span>
+                      <PaymentBadge status={i.paymentStatus} />
+                    </div>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Card>
+          {moreError && <FieldError>{moreError}</FieldError>}
+          {data.nextCursor && <Button variant="outline" disabled={busy} onClick={loadMore}>Show older invoices</Button>}
         </>
       )}
     </Screen>
