@@ -5,6 +5,15 @@ This file is the contract. Each app keeps its own types: [`api/src/types.ts`](..
 - Money: integer **paise**. Time: ISO 8601 UTC.
 - Seller endpoints need `Authorization: Bearer <token>`.
 - Errors: `{ "error": { "code": "free_limit_reached", "message": "..." } }`
+- `429 rate_limited` with a `Retry-After` header (seconds) when over a limit:
+
+| Limit | Counted by | Endpoints |
+|---|---|---|
+| 5 per 10 min each | phone | `POST /auth/otp`, `POST /auth/login`; a correct OTP clears the count |
+| 100 per 10 min | IP | both of the above, together |
+| 600 per min | IP | `GET /public/:token` and its PDF |
+| 600 per min | shop | `POST /invoices` |
+
 - In dev the web app calls these under `/api` (Vite strips the prefix).
 
 ## Core endpoints

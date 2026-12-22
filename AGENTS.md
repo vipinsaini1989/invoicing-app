@@ -18,9 +18,10 @@ The kb files are the original design. Where they differ from the code, the code 
 | Folder | Command | |
 |---|---|---|
 | `api/` | `npm run db` | Postgres without Docker, port 5433 |
+| `api/` | `npm run valkey` | Rate limit counts, port 6379 |
 | `api/` | `npm run dev` | API, port 4000 |
 | `api/` | `npm run worker` | PDFs, QR codes, payment recheck. Without it both stay "Preparing" |
-| `api/` | `npm test` | Needs Postgres |
+| `api/` | `npm test` | Needs Postgres and Valkey |
 | `api/` | `npm run load` | Needs API and worker running. Also run with `LOAD_SHOPS=500` |
 | `api/` | `npm run load:fair` | Queue fairness between shops. Needs only Postgres |
 | `web/` | `npm run dev` | Web, port 5173 |
@@ -39,6 +40,7 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 - **Jobs must be safe to run twice.** The queue retries them.
 - **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.
 - **The free limit blocks only new invoices,** never viewing old ones.
+- **Never rate limit the payment webhook.** Limits are in `api/src/rate-limit.ts`; if Valkey is down, requests are counted in memory, never refused for that reason.
 - **Verify webhook signatures on the raw body.**
 - **Never drop a confirmed payment.** If it can't settle the invoice, save it with a `review_reason`.
 - **Public endpoints return no internal ids and no customer phone.**

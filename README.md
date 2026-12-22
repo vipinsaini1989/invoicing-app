@@ -17,7 +17,7 @@ Needs Node 22.12+. Use one terminal per process.
 
 ```sh
 npm install
-docker compose up -d --wait   # Postgres. Without Docker: npm run db (keep it open)
+docker compose up -d --wait   # Postgres and Valkey. Without Docker: npm run db and npm run valkey (keep both open)
 npm run dev                   # API
 npm run worker                # makes PDFs and QR codes, confirms missed payments
 ```
@@ -34,6 +34,9 @@ npm run dev
 | Web | http://localhost:5173 |
 | API | http://localhost:4000 |
 | Postgres | localhost:5433 |
+| Valkey | localhost:6379; holds only rate limit counts |
+
+Without Docker, Valkey needs `brew install valkey`. If it isn't running, the app still works and each API server counts in its own memory.
 
 Log in with any 10-digit mobile number and OTP `123456`. To override backend defaults, copy `api/.env.example` to `api/.env`.
 
@@ -48,7 +51,7 @@ Log in with any 10-digit mobile number and OTP `123456`. To override backend def
 npm run typecheck   # in api/ and in web/
 
 # in api/
-npm test            # needs Postgres; uses its own database, invoicing_test
+npm test            # needs Postgres and Valkey; uses its own database, invoicing_test
 npm run load        # needs API and worker running: 500 creates at once, every webhook sent twice
 LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
 npm run load:fair   # one shop creates 500, ten others one each; needs only Postgres
@@ -61,7 +64,7 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
 
-- Rate limits, worker autoscaling, and a fair PDF queue between shops
+- Worker autoscaling
 - Partial payments, and undoing a cash payment
 - A screen for payments that need review; they are in `payments.review_reason`
 - Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
