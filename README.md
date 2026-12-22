@@ -1,6 +1,6 @@
 # Invoicing app
 
-Mobile-first billing for Indian shop owners. Design: [FRONTEND.md](FRONTEND.md), [BACKEND.md](BACKEND.md). API: [API.md](API.md).
+Mobile-first billing for Indian shop owners. Design: [doc/kb-frontend.md](doc/kb-frontend.md), [doc/kb-backend.md](doc/kb-backend.md). API: [API.md](API.md).
 
 Two independent apps. Each has its own `package.json`, dependencies and types; run npm inside each folder.
 
@@ -61,6 +61,6 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 ## Not built
 
 - Rate limits, worker autoscaling, and a fair PDF queue between shops
-- Cash and partial payments (open questions in FRONTEND.md)
+- Cash and partial payments (open questions in doc/kb-frontend.md)
 - Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
 - PDF fonts beyond Latin and Devanagari
