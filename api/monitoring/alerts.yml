@@ -5,15 +5,15 @@ groups:
       - alert: PdfQueueSlow
         expr: max(queue_oldest_job_seconds{queue="pdf"}) > 10
         for: 10s
-        annotations: { summary: "PDFs are waiting over 10 seconds. Add workers." }
+        annotations: { summary: "PDFs are waiting over 10 seconds. If the autoscaler is at its maximum, raise it." }
       - alert: ApiDown
         expr: up{job="api"} == 0
         for: 15s
         annotations: { summary: "The API is not answering." }
       - alert: WorkerDown
-        expr: up{job="worker"} == 0
+        expr: sum(up{job="worker"}) == 0
         for: 15s
-        annotations: { summary: "A worker is not answering. New PDFs and QR codes may be stuck." }
+        annotations: { summary: "No worker is running. New PDFs and QR codes are stuck." }
       - alert: ApiErrors
         expr: sum(rate(http_request_duration_seconds_count{status=~"5.."}[1m])) / sum(rate(http_request_duration_seconds_count[1m])) > 0.05
         for: 30s

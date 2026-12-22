@@ -130,7 +130,7 @@
       },
       "options": {
         "colorMode": "background",
-        "graphMode": "none",
+        "graphMode": "area",
         "reduceOptions": {
           "calcs": [
             "lastNotNull"
