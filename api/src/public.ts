@@ -4,6 +4,7 @@ import { config } from "./config.ts";
 import { pool } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { gateway } from "./gateway.ts";
+import type { RateLimits } from "./rate-limit.ts";
 import { type InvoiceRow, loadItems, shopOf } from "./invoices.ts";
 import { pdfKey, storage } from "./storage.ts";
 
@@ -17,8 +18,9 @@ async function findByToken(params: unknown): Promise<InvoiceRow> {
   return rows[0];
 }
 
-export function publicRoutes(app: FastifyInstance): void {
+export function publicRoutes(app: FastifyInstance, limits: RateLimits): void {
   app.get("/public/:token", async (req): Promise<PublicInvoice> => {
+    await limits.hit("publicIp", req.ip);
     const r = await findByToken(req.params);
     return {
       shop: shopOf(r),
@@ -38,6 +40,7 @@ export function publicRoutes(app: FastifyInstance): void {
   });
 
   app.get("/public/:token/pdf", async (req, reply) => {
+    await limits.hit("publicIp", req.ip);
     const r = await findByToken(req.params);
     if (r.pdf_status !== "READY") throw new AppError(409, "not_ready", "The PDF is still being prepared");
     return reply

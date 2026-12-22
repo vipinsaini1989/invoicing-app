@@ -11,6 +11,8 @@ await admin.end();
 
 base.pathname = "/invoicing_test";
 process.env.DATABASE_URL = base.href;
+// A fresh prefix each run, so counts from the last run don't carry over.
+process.env.RATE_LIMIT_PREFIX = `test-${Date.now()}`;
 process.env.API_PORT = "4010";
 process.env.API_URL = "http://localhost:4010";
 process.env.STORAGE_DIR = ".data/test-files";

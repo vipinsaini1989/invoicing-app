@@ -6,6 +6,8 @@ import { calculateTotals } from "../src/totals.ts";
 import type { Invoice, LoginResponse, PublicInvoice } from "../src/types.ts";
 
 const { config } = await import("../src/config.ts");
+// A static import of anything that reads config would load it before setup.ts is done.
+assert.match(config.databaseUrl, /invoicing_test$/, "tests must never touch another database");
 const { migrate, pool } = await import("../src/db.ts");
 const { createBoss, startBoss } = await import("../src/queue.ts");
 const { buildServer } = await import("../src/server.ts");
@@ -13,6 +15,7 @@ const { makePdf, makeQr, sendReceipt } = await import("../src/jobs.ts");
 const { recheckPayments } = await import("../src/payments.ts");
 const { financialYear } = await import("../src/invoices.ts");
 const { sendWebhook } = await import("../src/gateway.ts");
+const { LIMITS } = await import("../src/rate-limit.ts");
 
 const boss = createBoss("api");
 const app = buildServer(boss);
@@ -113,6 +116,77 @@ test("each waiting invoice puts a shop further back in the queue, without affect
   // Once its work is done, the shop is back at the front.
   await Promise.all(ids.flatMap((id) => [makePdf(id), makeQr(id)]));
   assert.deepEqual(await priority(await create(bulk.token)), [0, 0]);
+});
+
+// Pretends to be a browser at the given address, behind the local proxy.
+const from = (ip: string, path: string, body?: unknown, base = config.apiUrl) =>
+  fetch(base + path, {
+    method: body ? "POST" : "GET",
+    headers: { "x-forwarded-for": ip, ...(body !== undefined && { "content-type": "application/json" }) },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+const times = <T>(n: number, fn: (i: number) => Promise<T>) => Promise.all(Array.from({ length: n }, (_, i) => fn(i)));
+const countOf = (results: Response[], status: number) => results.filter((r) => r.status === status).length;
+
+test("OTP guesses are limited per phone, even all at once from different IPs and servers", async () => {
+  const second = buildServer(boss);
+  const other = await second.listen({ port: 0, host: "127.0.0.1" });
+  await new Promise((r) => setTimeout(r, 200)); // Lets it connect to Valkey.
+  const phone = "9300000001";
+  const guess = (i: number, otp = "000000") => from(`10.1.0.${i + 1}`, "/auth/login", { phone, otp }, i % 2 ? other : config.apiUrl);
+  const results = await times(20, (i) => guess(i));
+  await second.close();
+  assert.deepEqual([countOf(results, 401), countOf(results, 429)], [LIMITS.loginPhone.points, 20 - LIMITS.loginPhone.points]);
+
+  const blocked = await guess(40, "123456");
+  assert.equal(blocked.status, 429, "even the right OTP waits, or guessing would still pay off");
+  assert.ok(Number(blocked.headers.get("retry-after")) > 500);
+  assert.equal((await blocked.json()).error.code, "rate_limited");
+  assert.equal((await from("10.1.0.50", "/auth/login", { phone: "9300000002", otp: "000000" })).status, 401, "other phones are free");
+});
+
+test("a correct OTP clears the count", async () => {
+  const phone = "9300000003";
+  for (let round = 0; round < 3; round++) {
+    for (let i = 0; i < 3; i++) assert.equal((await from("10.2.0.1", "/auth/login", { phone, otp: "000000" })).status, 401);
+    assert.equal((await from("10.2.0.1", "/auth/login", { phone, otp: "123456", shopName: "Shop" })).status, 200);
+  }
+});
+
+test("one IP cannot try endless phones or invoice links, and other IPs are unaffected", async () => {
+  const logins = await times(LIMITS.loginIp.points + 5, (i) =>
+    from("10.3.0.1", "/auth/login", { phone: String(9310000000 + i), otp: "000000" }),
+  );
+  assert.equal(countOf(logins, 429), 5);
+  const links = await times(LIMITS.publicIp.points + 5, () => from("10.3.0.1", "/public/nope"));
+  assert.deepEqual([countOf(links, 404), countOf(links, 429)], [LIMITS.publicIp.points, 5]);
+  assert.equal((await from("10.3.0.2", "/public/nope")).status, 404);
+});
+
+test("creates are limited per shop", async () => {
+  const [busy, other] = [await newShop(), await newShop()];
+  // Invalid bodies count too, and are quick.
+  const results = await times(LIMITS.createShop.points + 5, () => call("POST", "/invoices", {}, busy.token));
+  assert.equal(results.filter((r) => r.status === 429).length, 5);
+  assert.equal((await call("POST", "/invoices", invoiceBody(), other.token)).status, 201);
+  assert.equal((await call("GET", "/invoices", undefined, busy.token)).status, 200, "the shop can still see its invoices");
+});
+
+test("with Valkey down, billing works and logins are still limited", async () => {
+  const shop = await newShop();
+  const alone = buildServer(boss, "redis://127.0.0.1:1");
+  const base = await alone.listen({ port: 0, host: "127.0.0.1" });
+  const created = await fetch(`${base}/invoices`, {
+    method: "POST",
+    headers: { "content-type": "application/json", authorization: `Bearer ${shop.token}` },
+    body: JSON.stringify(invoiceBody()),
+  });
+  const guesses = await times(8, () => from("10.4.0.1", "/auth/login", { phone: "9300000004", otp: "000000" }, base));
+  const rightOtp = await from("10.4.0.1", "/auth/login", { phone: "9300000005", otp: "123456", shopName: "Shop" }, base);
+  await alone.close();
+  assert.equal(created.status, 201);
+  assert.equal(countOf(guesses, 429), 3);
+  assert.equal(rightOtp.status, 200);
 });
 
 test("GST applies only once a GSTIN is set", async () => {

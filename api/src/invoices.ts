@@ -18,6 +18,7 @@ import { config } from "./config.ts";
 import { type Db, pool, transaction } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { enqueue } from "./queue.ts";
+import type { RateLimits } from "./rate-limit.ts";
 
 const createSchema = z.object({
   idempotencyKey: z.string().min(8).max(100),
@@ -251,9 +252,10 @@ export async function createInvoice(
   }));
 }
 
-export function invoiceRoutes(app: FastifyInstance, boss: PgBoss): void {
+export function invoiceRoutes(app: FastifyInstance, boss: PgBoss, limits: RateLimits): void {
   app.post("/invoices", async (req, reply) => {
     const business = await requireBusiness(req);
+    await limits.hit("createShop", business.id);
     const { invoice, created } = await createInvoice(boss, business, createSchema.parse(req.body));
     return reply.code(created ? 201 : 200).send(invoice);
   });

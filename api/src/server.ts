@@ -8,13 +8,19 @@ import { fakeGatewayRoutes } from "./gateway.ts";
 import { invoiceRoutes } from "./invoices.ts";
 import { paymentRoutes } from "./payments.ts";
 import { publicRoutes } from "./public.ts";
+import { createRateLimits } from "./rate-limit.ts";
+import { config } from "./config.ts";
 
-export function buildServer(boss: PgBoss): FastifyInstance {
-  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "warn" } });
+export function buildServer(boss: PgBoss, valkeyUrl = config.valkeyUrl): FastifyInstance {
+  // Believe X-Forwarded-For only from a proxy on this machine; anyone else could fake their IP.
+  const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "warn" }, trustProxy: "loopback" });
+  const limits = createRateLimits(valkeyUrl);
+  app.addHook("onClose", async () => limits.close());
 
   app.setErrorHandler((err, req, reply) => {
     const send = (status: number, code: ApiError["error"]["code"], message: string) =>
       reply.code(status).send({ error: { code, message } } satisfies ApiError);
+    if (err instanceof AppError && err.retryAfterSeconds) reply.header("retry-after", err.retryAfterSeconds);
     if (err instanceof AppError) return send(err.status, err.code, err.message);
     if (err instanceof ZodError) return send(400, "invalid_request", err.issues[0]?.message ?? "Invalid request");
     const status = (err as { statusCode?: number }).statusCode;
@@ -27,9 +33,9 @@ export function buildServer(boss: PgBoss): FastifyInstance {
   );
 
   app.get("/health", async () => ({ ok: true }));
-  authRoutes(app);
-  invoiceRoutes(app, boss);
-  publicRoutes(app);
+  authRoutes(app, limits);
+  invoiceRoutes(app, boss, limits);
+  publicRoutes(app, limits);
   paymentRoutes(app, boss);
   fakeGatewayRoutes(app);
   return app;

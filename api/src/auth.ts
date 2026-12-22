@@ -5,6 +5,7 @@ import { z } from "zod";
 import { config } from "./config.ts";
 import { type Db, pool } from "./db.ts";
 import { AppError } from "./errors.ts";
+import type { RateLimits } from "./rate-limit.ts";
 
 export const phoneSchema = z.string().regex(/^[6-9]\d{9}$/, "Enter a 10-digit mobile number");
 const nameSchema = z.string().trim().min(1).max(100);
@@ -74,15 +75,21 @@ export async function createSession(businessId: string): Promise<string> {
   return token;
 }
 
-export function authRoutes(app: FastifyInstance): void {
+export function authRoutes(app: FastifyInstance, limits: RateLimits): void {
   app.post("/auth/otp", async (req, reply) => {
-    z.object({ phone: phoneSchema }).parse(req.body);
+    const { phone } = z.object({ phone: phoneSchema }).parse(req.body);
+    await limits.hit("loginIp", req.ip);
+    await limits.hit("otpPhone", phone);
     return reply.code(204).send(); // Fake: the code is always config.fakeOtp.
   });
 
   app.post("/auth/login", async (req): Promise<LoginResponse> => {
     const { phone, otp, shopName } = loginSchema.parse(req.body);
+    // Counted before checking the OTP, so guesses sent all at once are limited too.
+    await limits.hit("loginIp", req.ip);
+    await limits.hit("loginPhone", phone);
     if (otp !== config.fakeOtp) throw new AppError(401, "wrong_otp", "Wrong OTP");
+    await Promise.all([limits.reset("loginPhone", phone), limits.reset("otpPhone", phone)]);
     let { rows } = await pool.query("SELECT * FROM businesses WHERE phone = $1", [phone]);
     if (!rows[0]) {
       if (!shopName) throw new AppError(422, "shop_name_required", "Enter your shop name");

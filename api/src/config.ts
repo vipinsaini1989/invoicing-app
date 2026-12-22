@@ -15,6 +15,8 @@ if (env.NODE_ENV === "production") {
 
 export const config = {
   databaseUrl: env.DATABASE_URL ?? "postgres://postgres:password@localhost:5433/invoicing",
+  valkeyUrl: env.VALKEY_URL ?? "redis://localhost:6379",
+  rateLimitPrefix: env.RATE_LIMIT_PREFIX ?? "limit",
   apiPort: Number(env.API_PORT ?? 4000),
   apiUrl: env.API_URL ?? "http://localhost:4000",
   webUrl: env.WEB_URL ?? "http://localhost:5173",

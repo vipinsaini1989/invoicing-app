@@ -20,6 +20,7 @@ export type ErrorCode =
   | "free_limit_reached"
   | "bad_signature"
   | "not_ready"
+  | "rate_limited"
   | "internal";
 
 // ---- Auth and shop ----
