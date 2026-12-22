@@ -14,7 +14,7 @@ export function createBoss(role: "api" | "worker"): PgBoss {
     supervise: role === "worker",
     schedule: role === "worker",
   });
-  boss.on("error", (err) => console.error("Queue error:", err));
+  boss.on("error", (err) => console.error("Queue error:", err.message));
   return boss;
 }
 

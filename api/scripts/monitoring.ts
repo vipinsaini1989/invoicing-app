@@ -7,6 +7,7 @@ const path = (p: string) => fileURLToPath(new URL(`../${p}`, import.meta.url));
 const grafanaHome = process.env.GRAFANA_HOME ?? `${execFileSync("brew", ["--prefix", "grafana"]).toString().trim()}/share/grafana`;
 for (const dir of ["prometheus", "grafana"]) mkdirSync(path(`.data/${dir}`), { recursive: true });
 
+// "detached" keeps Ctrl+C from reaching them directly: Grafana hangs if its plugin helpers get it too.
 // Both listen on this machine only. Grafana needs no login, but visitors can only look.
 const children = [
   spawn("prometheus", [
@@ -15,9 +16,9 @@ const children = [
     "--storage.tsdb.retention.time=7d",
     "--web.listen-address=127.0.0.1:9090",
     "--log.level=error",
-  ], { stdio: "inherit" }),
+  ], { stdio: "inherit", detached: true }),
   spawn("grafana", ["server", "--homepath", grafanaHome], {
-    stdio: "inherit",
+    stdio: "inherit", detached: true,
     env: {
       ...process.env,
       GF_PATHS_DATA: path(".data/grafana"),
@@ -41,7 +42,16 @@ const children = [
 ];
 console.log("Dashboard http://localhost:3000   Alerts http://localhost:9090/alerts   (Ctrl+C to stop)");
 
-const stop = () => children.forEach((c) => c.kill("SIGTERM"));
+let stopping = false;
+const stop = () => {
+  if (stopping) return;
+  stopping = true;
+  children.forEach((c) => c.kill("SIGTERM"));
+  // If that takes too long, close each one together with the helpers it started.
+  setTimeout(() => {
+    for (const c of children) if (c.pid && c.exitCode === null && c.signalCode === null) process.kill(-c.pid, "SIGKILL");
+  }, 3000).unref();
+};
 for (const child of children) {
   child.on("error", (err) => { console.error(err.message); stop(); });
   child.on("exit", () => { process.exitCode = 1; stop(); });

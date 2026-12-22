@@ -37,7 +37,24 @@ export async function transaction<T>(fn: (tx: pg.PoolClient) => Promise<T>): Pro
   }
 }
 
+/** Lets the servers start in any order: refused, still starting up, or database not created yet. */
+async function waitForPostgres(): Promise<void> {
+  const deadline = Date.now() + 60_000;
+  for (let tries = 0; ; tries++) {
+    try {
+      await pool.query("SELECT 1");
+      return;
+    } catch (err) {
+      const { code = "" } = err as { code?: string };
+      if (!["ECONNREFUSED", "57P03", "3D000"].includes(code) || Date.now() > deadline) throw err;
+      if (tries === 0) console.log("Waiting for Postgres...");
+      await new Promise((r) => setTimeout(r, 300));
+    }
+  }
+}
+
 export async function migrate(): Promise<void> {
+  await waitForPostgres();
   const dir = new URL("../migrations/", import.meta.url);
   const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
   await transaction(async (tx) => {
