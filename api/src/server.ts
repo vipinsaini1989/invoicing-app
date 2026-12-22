@@ -6,7 +6,7 @@ import { authRoutes } from "./auth.ts";
 import { AppError } from "./errors.ts";
 import { fakeGatewayRoutes } from "./gateway.ts";
 import { invoiceRoutes } from "./invoices.ts";
-import { webhookRoutes } from "./payments.ts";
+import { paymentRoutes } from "./payments.ts";
 import { publicRoutes } from "./public.ts";
 
 export function buildServer(boss: PgBoss): FastifyInstance {
@@ -30,7 +30,7 @@ export function buildServer(boss: PgBoss): FastifyInstance {
   authRoutes(app);
   invoiceRoutes(app, boss);
   publicRoutes(app);
-  webhookRoutes(app, boss);
+  paymentRoutes(app, boss);
   fakeGatewayRoutes(app);
   return app;
 }

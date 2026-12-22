@@ -1,13 +1,26 @@
 import type { FastifyInstance } from "fastify";
 import type { PgBoss } from "pg-boss";
-import type { WebhookResponse } from "./types.ts";
+import type { Invoice, PaidVia, WebhookResponse } from "./types.ts";
+import type pg from "pg";
 import { z } from "zod";
+import { requireBusiness } from "./auth.ts";
 import { pool, transaction } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { gateway, type GatewayPayment, SIGNATURE_HEADER } from "./gateway.ts";
+import { loadInvoice } from "./invoices.ts";
 import { enqueue } from "./queue.ts";
 
-/** The only place an invoice becomes PAID. Used by the webhook and the recheck job. */
+/** The only place an invoice becomes PAID. */
+async function markPaid(boss: PgBoss, tx: pg.PoolClient, invoiceId: string, paidVia: PaidVia): Promise<void> {
+  await tx.query(
+    `UPDATE invoices SET payment_status = 'PAID', paid_via = $2, paid_at = now(), next_payment_check_at = NULL
+     WHERE id = $1`,
+    [invoiceId, paidVia],
+  );
+  await enqueue(boss, tx, "receipt", invoiceId);
+}
+
+/** Records a payment the gateway confirmed. Used by the webhook and the recheck job. */
 export async function recordPayment(boss: PgBoss, payment: GatewayPayment): Promise<WebhookResponse["status"]> {
   return transaction(async (tx) => {
     const { rows } = await tx.query(
@@ -31,12 +44,19 @@ export async function recordPayment(boss: PgBoss, payment: GatewayPayment): Prom
       console.error(`Invoice ${invoice.id} received a second payment ${payment.paymentId}`);
       return "recorded";
     }
-    await tx.query(
-      "UPDATE invoices SET payment_status = 'PAID', paid_at = now(), next_payment_check_at = NULL WHERE id = $1",
-      [invoice.id],
-    );
-    await enqueue(boss, tx, "receipt", invoice.id);
+    await markPaid(boss, tx, invoice.id, "ONLINE");
     return "recorded";
+  });
+}
+
+/** Records the full amount as cash, on the owner's word. Does nothing if the invoice is already paid. */
+async function recordCash(boss: PgBoss, invoiceId: string): Promise<void> {
+  await transaction(async (tx) => {
+    // The lock makes a double tap, or a webhook arriving at the same moment, wait its turn.
+    const { rows } = await tx.query("SELECT total, payment_status FROM invoices WHERE id = $1 FOR UPDATE", [invoiceId]);
+    if (rows[0].payment_status === "PAID") return;
+    await tx.query("INSERT INTO payments (invoice_id, amount, method) VALUES ($1, $2, 'cash')", [invoiceId, rows[0].total]);
+    await markPaid(boss, tx, invoiceId, "CASH");
   });
 }
 
@@ -48,7 +68,14 @@ const webhookSchema = z.object({
   method: z.string(),
 });
 
-export function webhookRoutes(app: FastifyInstance, boss: PgBoss): void {
+export function paymentRoutes(app: FastifyInstance, boss: PgBoss): void {
+  app.post("/invoices/:id/cash", async (req): Promise<Invoice> => {
+    const business = await requireBusiness(req);
+    const { id } = await loadInvoice(business.id, (req.params as { id: string }).id);
+    await recordCash(boss, id);
+    return loadInvoice(business.id, id);
+  });
+
   app.register(async (scope) => {
     // The signature covers the exact bytes sent, so keep the body unparsed.
     scope.removeContentTypeParser("application/json");

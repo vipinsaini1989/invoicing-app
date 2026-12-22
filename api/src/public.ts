@@ -39,6 +39,7 @@ export function publicRoutes(app: FastifyInstance): void {
       taxPaise: r.tax,
       totalPaise: r.total,
       paymentStatus: r.payment_status,
+      paidVia: r.paid_via,
       paidAt: r.paid_at?.toISOString() ?? null,
       pdfStatus: r.pdf_status,
       payUrl: r.gateway_order_id && r.payment_status === "UNPAID" ? gateway.payUrl(r.gateway_order_id) : null,

@@ -48,6 +48,7 @@ export interface InvoiceRow {
   tax: number;
   total: number;
   payment_status: Invoice["paymentStatus"];
+  paid_via: Invoice["paidVia"];
   paid_at: Date | null;
   pdf_status: Invoice["pdfStatus"];
   qr_status: Invoice["qrStatus"];
@@ -64,6 +65,7 @@ const toSummary = (r: InvoiceRow): InvoiceSummary => ({
   customerName: r.customer_name,
   totalPaise: r.total,
   paymentStatus: r.payment_status,
+  paidVia: r.paid_via,
   pdfStatus: r.pdf_status,
 });
 
@@ -78,6 +80,16 @@ const toInvoice = (r: InvoiceRow, items: InvoiceItem[]): Invoice => ({
   qrSvg: r.qr_svg,
   publicToken: r.public_token,
 });
+
+/** Loads one of the shop's own invoices; anything else, malformed ids included, is a 404. */
+export async function loadInvoice(businessId: string, id: string): Promise<Invoice> {
+  const { rows } = await pool.query<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 AND business_id = $2", [
+    z.uuid().safeParse(id).data ?? null,
+    businessId,
+  ]);
+  if (!rows[0]) throw new AppError(404, "not_found", "Invoice not found");
+  return toInvoice(rows[0], await loadItems(pool, rows[0].id));
+}
 
 export async function loadItems(db: Db, invoiceId: string): Promise<InvoiceItem[]> {
   const { rows } = await db.query("SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY position", [invoiceId]);
@@ -246,13 +258,7 @@ export function invoiceRoutes(app: FastifyInstance, boss: PgBoss): void {
 
   app.get("/invoices/:id", async (req): Promise<Invoice> => {
     const business = await requireBusiness(req);
-    const id = z.object({ id: z.uuid() }).safeParse(req.params).data?.id;
-    const { rows } = await pool.query<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 AND business_id = $2", [
-      id ?? null,
-      business.id,
-    ]);
-    if (!rows[0]) throw new AppError(404, "not_found", "Invoice not found");
-    return toInvoice(rows[0], await loadItems(pool, rows[0].id));
+    return loadInvoice(business.id, (req.params as { id: string }).id);
   });
 
   app.get("/suggestions", async (req): Promise<SuggestionsResponse> => {

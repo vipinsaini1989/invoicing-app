@@ -179,6 +179,42 @@ test("a lost webhook is recovered by the recheck job", async () => {
   assert.equal(await paymentCount(paid.id), 1);
 });
 
+test("cash marked 5 times at once is one payment, shown as cash", async () => {
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  const results = await Promise.all(Array.from({ length: 5 }, () => call<Invoice>("POST", `/invoices/${invoice.id}/cash`, undefined, shop.token)));
+  assert.ok(results.every((r) => r.status === 200 && r.body.paymentStatus === "PAID" && r.body.paidVia === "CASH"));
+  assert.equal(await paymentCount(invoice.id), 1);
+  const list = await call<{ unpaidTotalPaise: number }>("GET", "/invoices", undefined, shop.token);
+  assert.equal(list.body.unpaidTotalPaise, 0);
+  const customer = await call<PublicInvoice>("GET", `/public/${invoice.publicToken}`);
+  assert.deepEqual([customer.body.paidVia, customer.body.payUrl], ["CASH", null]);
+});
+
+test("only the invoice's own shop can mark it as cash", async () => {
+  const [a, b] = [await newShop(), await newShop()];
+  const invoice = await newInvoice(a.token);
+  assert.equal((await call("POST", `/invoices/${invoice.id}/cash`, undefined, b.token)).status, 404);
+  assert.equal((await call("POST", `/invoices/${invoice.id}/cash`)).status, 401);
+  assert.equal((await call("POST", "/invoices/nope/cash", undefined, a.token)).status, 404);
+  assert.equal((await view(invoice.id, a.token)).paymentStatus, "UNPAID");
+});
+
+test("cash and online payments on one invoice keep whichever came first", async () => {
+  const shop = await newShop();
+  const [online, cash] = [await newInvoice(shop.token), await newInvoice(shop.token)];
+  await call("POST", `/fake-gateway/orders/${online.orderId}/pay`, {});
+  await call("POST", `/invoices/${online.id}/cash`, undefined, shop.token);
+  assert.equal((await view(online.id, shop.token)).paidVia, "ONLINE");
+  assert.equal(await paymentCount(online.id), 1);
+
+  await call("POST", `/invoices/${cash.id}/cash`, undefined, shop.token);
+  await call("POST", `/fake-gateway/orders/${cash.orderId}/pay`, {});
+  assert.equal((await view(cash.id, shop.token)).paidVia, "CASH");
+  // The online money really arrived, so it is kept on record for a refund.
+  assert.equal(await paymentCount(cash.id), 2);
+});
+
 test("free limit holds under concurrency and blocks only new invoices", async () => {
   const shop = await newShop("FREE");
   const bodies = Array.from({ length: 10 }, () => invoiceBody());
