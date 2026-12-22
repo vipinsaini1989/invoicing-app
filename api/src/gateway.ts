@@ -1,11 +1,12 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import type { FastifyInstance } from "fastify";
-import { type FakeOrder, type PaymentWebhook, SIGNATURE_HEADER } from "@invoicing/shared";
+import type { FakeOrder, PaymentWebhook } from "./types.ts";
 import { z } from "zod";
 import { config } from "./config.ts";
 import { pool } from "./db.ts";
 import { AppError } from "./errors.ts";
 
+export const SIGNATURE_HEADER = "x-gateway-signature";
 export type GatewayPayment = Omit<PaymentWebhook, "event">;
 
 interface OrderRow {

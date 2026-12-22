@@ -1,4 +1,4 @@
-import type { ErrorCode } from "@invoicing/shared";
+import type { ErrorCode } from "./types.ts";
 
 export class AppError extends Error {
   constructor(

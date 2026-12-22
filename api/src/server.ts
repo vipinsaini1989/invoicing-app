@@ -1,5 +1,5 @@
 import Fastify, { type FastifyInstance } from "fastify";
-import type { ApiError } from "@invoicing/shared";
+import type { ApiError } from "./types.ts";
 import type { PgBoss } from "pg-boss";
 import { ZodError } from "zod";
 import { authRoutes } from "./auth.ts";

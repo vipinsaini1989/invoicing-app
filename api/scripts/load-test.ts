@@ -2,7 +2,7 @@
 // Usage: npm run load                  one shop creates all 500
 //        LOAD_SHOPS=500 npm run load   500 shops create one each
 import { randomUUID } from "node:crypto";
-import type { Invoice } from "@invoicing/shared";
+import type { Invoice } from "../src/types.ts";
 import { createSession } from "../src/auth.ts";
 import { config } from "../src/config.ts";
 import { pool } from "../src/db.ts";

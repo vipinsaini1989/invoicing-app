@@ -1,10 +1,10 @@
 import type { FastifyInstance } from "fastify";
 import type { PgBoss } from "pg-boss";
-import { SIGNATURE_HEADER, type WebhookResponse } from "@invoicing/shared";
+import type { WebhookResponse } from "./types.ts";
 import { z } from "zod";
 import { pool, transaction } from "./db.ts";
 import { AppError } from "./errors.ts";
-import { gateway, type GatewayPayment } from "./gateway.ts";
+import { gateway, type GatewayPayment, SIGNATURE_HEADER } from "./gateway.ts";
 import { enqueue } from "./queue.ts";
 
 /** The only place an invoice becomes PAID. Used by the webhook and the recheck job. */

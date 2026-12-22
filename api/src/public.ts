@@ -1,5 +1,5 @@
 import type { FastifyInstance } from "fastify";
-import type { PublicInvoice } from "@invoicing/shared";
+import type { PublicInvoice } from "./types.ts";
 import { config } from "./config.ts";
 import { pool } from "./db.ts";
 import { AppError } from "./errors.ts";

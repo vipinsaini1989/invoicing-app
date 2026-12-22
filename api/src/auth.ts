@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { FastifyInstance, FastifyRequest } from "fastify";
-import type { Business, LoginResponse, MeResponse } from "@invoicing/shared";
+import type { Business, LoginResponse, MeResponse } from "./types.ts";
 import { z } from "zod";
 import { config } from "./config.ts";
 import { type Db, pool } from "./db.ts";

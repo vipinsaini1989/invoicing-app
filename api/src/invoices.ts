@@ -1,18 +1,16 @@
 import { randomBytes } from "node:crypto";
 import type { FastifyInstance } from "fastify";
 import type { PgBoss } from "pg-boss";
-import {
-  type Business,
-  calculateTotals,
-  type CreateInvoiceRequest,
-  effectiveTaxRate,
-  type Invoice,
-  type InvoiceItem,
-  type InvoiceSummary,
-  LIMITS,
-  type ListInvoicesResponse,
-  type SuggestionsResponse,
-} from "@invoicing/shared";
+import { calculateTotals, effectiveTaxRate, LIMITS } from "./totals.ts";
+import type {
+  Business,
+  CreateInvoiceRequest,
+  Invoice,
+  InvoiceItem,
+  InvoiceSummary,
+  ListInvoicesResponse,
+  SuggestionsResponse,
+} from "./types.ts";
 import { z } from "zod";
 import { invoicesThisMonth, phoneSchema, requireBusiness } from "./auth.ts";
 import { config } from "./config.ts";

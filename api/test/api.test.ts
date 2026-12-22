@@ -2,7 +2,8 @@ import "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { after, before, test } from "node:test";
-import { calculateTotals, type Invoice, type LoginResponse, type PublicInvoice } from "@invoicing/shared";
+import { calculateTotals } from "../src/totals.ts";
+import type { Invoice, LoginResponse, PublicInvoice } from "../src/types.ts";
 
 const { config } = await import("../src/config.ts");
 const { migrate, pool } = await import("../src/db.ts");

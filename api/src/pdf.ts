@@ -3,7 +3,8 @@ import { createRequire } from "node:module";
 import * as fontkit from "fontkit";
 import PDFDocument from "pdfkit";
 import QRCode from "qrcode";
-import { formatPaise, type InvoiceItem } from "@invoicing/shared";
+import { formatPaise } from "./money.ts";
+import type { InvoiceItem } from "./types.ts";
 
 export interface PdfInvoice {
   shop: { name: string; phone: string; gstin: string | null; address: string | null };
