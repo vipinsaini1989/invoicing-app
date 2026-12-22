@@ -61,6 +61,6 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 ## Not built
 
 - Rate limits, worker autoscaling, and a fair PDF queue between shops
-- Cash and partial payments (open questions in doc/kb-frontend.md)
+- Partial payments, and undoing a cash payment
 - Changing plan in the app: `UPDATE businesses SET plan = 'PAID' WHERE phone = '...'`
 - PDF fonts beyond Latin and Devanagari

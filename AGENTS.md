@@ -31,7 +31,8 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 ## Rules that must hold
 
 - **Money is integer paise.** Never store or send decimals.
-- **Only `recordPayment` (`api/src/payments.ts`) marks an invoice PAID.** The browser never does.
+- **Only `markPaid` (`api/src/payments.ts`) marks an invoice PAID:** after the gateway confirms, or when the owner records cash. The browser never decides it.
+- **Cash and gateway payments stay distinguishable** (`paidVia`). Always show cash as cash.
 - **Creating an invoice never waits for the PDF, QR or WhatsApp.** They are queued in the same DB transaction as the invoice.
 - **Jobs must be safe to run twice.** The queue retries them.
 - **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.

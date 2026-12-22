@@ -25,6 +25,10 @@ The PDF and QR are made in the background; the response has `pdfStatus` and `qrS
 ### GET /invoices/:id
 Response `Invoice`. Poll it for PDF, QR and payment changes. `404 not_found` for another shop's invoice.
 
+### POST /invoices/:id/cash
+No body. Records the full amount as cash, on the owner's word, and responds with the `Invoice` (`paidVia` = `CASH`).
+Safe to repeat. An invoice that is already paid stays as it was, so check `paidVia`. `404 not_found` for another shop's invoice.
+
 ### GET /public/:token
 No auth. Response `PublicInvoice` (no internal ids, no customer phone).
 
