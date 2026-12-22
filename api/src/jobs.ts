@@ -2,7 +2,7 @@ import type { PgBoss } from "pg-boss";
 import QRCode from "qrcode";
 import { pool } from "./db.ts";
 import { gateway } from "./gateway.ts";
-import { type InvoiceRow, loadItems } from "./invoices.ts";
+import { type InvoiceRow, loadItems, shopOf } from "./invoices.ts";
 import { renderInvoicePdf } from "./pdf.ts";
 import { publicUrl } from "./public.ts";
 import { pdfKey, storage } from "./storage.ts";
@@ -11,14 +11,10 @@ import { pdfKey, storage } from "./storage.ts";
 
 export async function makePdf(invoiceId: string): Promise<void> {
   try {
-    const { rows } = await pool.query(
-      `SELECT i.*, b.name AS shop_name, b.phone AS shop_phone, b.gstin, b.address
-       FROM invoices i JOIN businesses b ON b.id = i.business_id WHERE i.id = $1`,
-      [invoiceId],
-    );
-    const r = rows[0];
+    const { rows } = await pool.query<InvoiceRow>("SELECT * FROM invoices WHERE id = $1", [invoiceId]);
+    const r = rows[0]!;
     const pdf = await renderInvoicePdf({
-      shop: { name: r.shop_name, phone: r.shop_phone, gstin: r.gstin, address: r.address },
+      shop: shopOf(r),
       number: r.number,
       createdAt: r.created_at,
       customerName: r.customer_name,

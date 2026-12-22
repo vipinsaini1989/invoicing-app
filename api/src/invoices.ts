@@ -9,6 +9,7 @@ import type {
   InvoiceItem,
   InvoiceSummary,
   ListInvoicesResponse,
+  PublicInvoice,
   SuggestionsResponse,
 } from "./types.ts";
 import { z } from "zod";
@@ -41,6 +42,10 @@ export interface InvoiceRow {
   id: string;
   seq: number;
   business_id: string;
+  shop_name: string;
+  shop_phone: string;
+  shop_gstin: string | null;
+  shop_address: string | null;
   customer_name: string;
   customer_phone: string;
   number: string;
@@ -57,6 +62,14 @@ export interface InvoiceRow {
   public_token: string;
   created_at: Date;
 }
+
+/** The seller as it was when the invoice was issued. Never read this from businesses. */
+export const shopOf = (r: InvoiceRow): PublicInvoice["shop"] => ({
+  name: r.shop_name,
+  phone: r.shop_phone,
+  gstin: r.shop_gstin,
+  address: r.shop_address,
+});
 
 const toSummary = (r: InvoiceRow): InvoiceSummary => ({
   id: r.id,
@@ -189,8 +202,9 @@ export async function createInvoice(
          RETURNING id
        )
        INSERT INTO invoices (business_id, customer_id, customer_name, customer_phone, number,
-                             subtotal, tax, total, public_token, idempotency_key)
-       SELECT $1, id, $2, $3, $4, $5, $6, $7, $8, $9 FROM customer
+                             subtotal, tax, total, public_token, idempotency_key,
+                             shop_name, shop_phone, shop_gstin, shop_address)
+       SELECT $1, id, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13 FROM customer
        RETURNING *`,
       [
         business.id,
@@ -202,6 +216,10 @@ export async function createInvoice(
         totals.totalPaise,
         randomBytes(16).toString("base64url"),
         input.idempotencyKey,
+        business.name,
+        business.phone,
+        business.gstin,
+        business.address,
       ],
     );
     const row = rows[0]!;

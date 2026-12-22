@@ -129,6 +129,36 @@ test("PDF is served once ready, and a failure shows Retrying then recovers", asy
   assert.equal(Buffer.from(await res.arrayBuffer()).subarray(0, 5).toString(), "%PDF-");
 });
 
+test("editing the shop changes new invoices, never old ones", async () => {
+  const shop = await newShop();
+  const before = { name: "Sharma Store", address: "MG Road, Pune", gstin: null };
+  const after = { name: "Sharma Traders", address: "FC Road, Pune", gstin: "27ABCDE1234F1Z5" };
+  await call("PATCH", "/me", before, shop.token);
+  const old = await newInvoice(shop.token);
+
+  // Everything in the PDF except the time it was made.
+  const { storage } = await import("../src/storage.ts");
+  const pdfOf = async (id: string) => {
+    const put = storage.put;
+    let pdf = "";
+    storage.put = async (_key, data) => void (pdf = data.toString("latin1"));
+    await makePdf(id).finally(() => (storage.put = put));
+    return pdf.replace(/\/CreationDate \(.*?\)|\/ID \[.*?\]/g, "");
+  };
+  const shopOn = async (token: string) => {
+    const { name, address, gstin } = (await call<PublicInvoice>("GET", `/public/${token}`)).body.shop;
+    return { name, address, gstin };
+  };
+
+  const oldPdf = await pdfOf(old.id);
+  assert.ok(oldPdf === (await pdfOf(old.id)), "the same invoice should give the same PDF");
+  await call("PATCH", "/me", after, shop.token);
+
+  assert.deepEqual(await shopOn(old.publicToken), before);
+  assert.ok(oldPdf === (await pdfOf(old.id)), "the old PDF changed");
+  assert.deepEqual(await shopOn((await newInvoice(shop.token)).publicToken), after);
+});
+
 test("public page hides private fields", async () => {
   const shop = await newShop();
   const invoice = await newInvoice(shop.token);
