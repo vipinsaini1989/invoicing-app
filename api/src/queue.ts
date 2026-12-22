@@ -31,10 +31,7 @@ export async function enqueue(
   boss: PgBoss,
   tx: pg.PoolClient,
   queue: QueueName,
-  job: { invoiceId: string; businessId: string },
+  invoiceId: string,
 ): Promise<void> {
-  await boss.send(queue, job, {
-    group: { id: job.businessId },
-    db: { executeSql: (text, values) => tx.query(text, values) },
-  });
+  await boss.send(queue, { invoiceId }, { db: { executeSql: (text, values) => tx.query(text, values) } });
 }

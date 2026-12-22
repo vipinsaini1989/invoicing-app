@@ -99,6 +99,21 @@ export function financialYear(date: Date): string {
   return `${String(start % 100).padStart(2, "0")}-${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
+const lastCreate = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs one create at a time per shop in this process. The row lock already does this in the
+ * database, but waiting there holds a connection, so one shop's burst would stall every other shop.
+ */
+function inShopOrder<T>(businessId: string, fn: () => Promise<T>): Promise<T> {
+  const run = (lastCreate.get(businessId) ?? Promise.resolve()).then(fn);
+  const settled = run.catch(() => {}).then(() => {
+    if (lastCreate.get(businessId) === settled) lastCreate.delete(businessId);
+  });
+  lastCreate.set(businessId, settled);
+  return run;
+}
+
 export async function createInvoice(
   boss: PgBoss,
   business: Business,
@@ -107,7 +122,7 @@ export async function createInvoice(
   const totals = calculateTotals(input.items, effectiveTaxRate(business));
   if (totals.totalPaise <= 0) throw new AppError(400, "invalid_request", "Total must be more than zero");
 
-  return transaction(async (tx) => {
+  return inShopOrder(business.id, () => transaction(async (tx) => {
     // One create at a time per shop: makes the key check and number allocation exact.
     await tx.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [business.id]);
 
@@ -166,11 +181,10 @@ export async function createInvoice(
         totals.items.map((i) => i.taxPaise),
       ],
     );
-    const job = { invoiceId: row.id, businessId: business.id };
-    await enqueue(boss, tx, "pdf", job);
-    await enqueue(boss, tx, "qr", job);
+    await enqueue(boss, tx, "pdf", row.id);
+    await enqueue(boss, tx, "qr", row.id);
     return { invoice: toInvoice(row, totals.items), created: true };
-  });
+  }));
 }
 
 export function invoiceRoutes(app: FastifyInstance, boss: PgBoss): void {
