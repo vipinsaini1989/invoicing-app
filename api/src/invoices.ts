@@ -1,0 +1,238 @@
+import { randomBytes } from "node:crypto";
+import type { FastifyInstance } from "fastify";
+import type { PgBoss } from "pg-boss";
+import {
+  type Business,
+  calculateTotals,
+  type CreateInvoiceRequest,
+  effectiveTaxRate,
+  type Invoice,
+  type InvoiceItem,
+  type InvoiceSummary,
+  LIMITS,
+  type ListInvoicesResponse,
+  type SuggestionsResponse,
+} from "@invoicing/shared";
+import { z } from "zod";
+import { phoneSchema, requireBusiness } from "./auth.ts";
+import { type Db, pool, transaction } from "./db.ts";
+import { AppError } from "./errors.ts";
+import { enqueue } from "./queue.ts";
+
+const createSchema = z.object({
+  idempotencyKey: z.string().min(8).max(100),
+  customer: z.object({ name: z.string().trim().min(1).max(100), phone: phoneSchema }),
+  items: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1).max(200),
+        qty: z
+          .number()
+          .positive()
+          .max(LIMITS.maxQty)
+          .refine((q) => Math.abs(q * 1000 - Math.round(q * 1000)) < 1e-6, "Use at most 3 decimals"),
+        pricePaise: z.number().int().min(0).max(LIMITS.maxPricePaise),
+      }),
+    )
+    .min(1)
+    .max(LIMITS.maxItems),
+}) satisfies z.ZodType<CreateInvoiceRequest>;
+
+export interface InvoiceRow {
+  id: string;
+  seq: number;
+  business_id: string;
+  customer_name: string;
+  customer_phone: string;
+  number: string;
+  subtotal: number;
+  tax: number;
+  total: number;
+  payment_status: Invoice["paymentStatus"];
+  paid_at: Date | null;
+  pdf_status: Invoice["pdfStatus"];
+  qr_status: Invoice["qrStatus"];
+  qr_svg: string | null;
+  gateway_order_id: string | null;
+  public_token: string;
+  created_at: Date;
+}
+
+const toSummary = (r: InvoiceRow): InvoiceSummary => ({
+  id: r.id,
+  number: r.number,
+  createdAt: r.created_at.toISOString(),
+  customerName: r.customer_name,
+  totalPaise: r.total,
+  paymentStatus: r.payment_status,
+  pdfStatus: r.pdf_status,
+});
+
+const toInvoice = (r: InvoiceRow, items: InvoiceItem[]): Invoice => ({
+  ...toSummary(r),
+  customerPhone: r.customer_phone,
+  items,
+  subtotalPaise: r.subtotal,
+  taxPaise: r.tax,
+  paidAt: r.paid_at?.toISOString() ?? null,
+  qrStatus: r.qr_status,
+  qrSvg: r.qr_svg,
+  publicToken: r.public_token,
+});
+
+export async function loadItems(db: Db, invoiceId: string): Promise<InvoiceItem[]> {
+  const { rows } = await db.query("SELECT * FROM invoice_items WHERE invoice_id = $1 ORDER BY position", [invoiceId]);
+  return rows.map((r) => ({
+    name: r.name,
+    qty: r.qty,
+    pricePaise: r.price,
+    taxRatePercent: r.tax_rate_percent,
+    amountPaise: r.amount,
+    taxPaise: r.tax,
+  }));
+}
+
+/** Indian financial year (April to March), e.g. "26-27". */
+export function financialYear(date: Date): string {
+  const ist = new Date(date.getTime() + 5.5 * 3600_000);
+  const start = ist.getUTCMonth() >= 3 ? ist.getUTCFullYear() : ist.getUTCFullYear() - 1;
+  return `${String(start % 100).padStart(2, "0")}-${String((start + 1) % 100).padStart(2, "0")}`;
+}
+
+export async function createInvoice(
+  boss: PgBoss,
+  business: Business,
+  input: CreateInvoiceRequest,
+): Promise<{ invoice: Invoice; created: boolean }> {
+  const totals = calculateTotals(input.items, effectiveTaxRate(business));
+  if (totals.totalPaise <= 0) throw new AppError(400, "invalid_request", "Total must be more than zero");
+
+  return transaction(async (tx) => {
+    // One create at a time per shop: makes the key check and number allocation exact.
+    await tx.query("SELECT 1 FROM businesses WHERE id = $1 FOR UPDATE", [business.id]);
+
+    const existing = await tx.query<InvoiceRow>(
+      "SELECT * FROM invoices WHERE business_id = $1 AND idempotency_key = $2",
+      [business.id, input.idempotencyKey],
+    );
+    if (existing.rows[0]) {
+      const row = existing.rows[0];
+      return { invoice: toInvoice(row, await loadItems(tx, row.id)), created: false };
+    }
+
+    const fy = financialYear(new Date());
+    const counter = await tx.query(
+      `INSERT INTO invoice_counters VALUES ($1, $2, 1)
+       ON CONFLICT (business_id, financial_year) DO UPDATE SET last_number = invoice_counters.last_number + 1
+       RETURNING last_number`,
+      [business.id, fy],
+    );
+    const number = `${fy}/${String(counter.rows[0].last_number).padStart(4, "0")}`;
+
+    const { rows } = await tx.query<InvoiceRow>(
+      `WITH customer AS (
+         INSERT INTO customers (business_id, name, phone) VALUES ($1, $2, $3)
+         ON CONFLICT (business_id, phone, name) DO UPDATE SET last_used_at = now()
+         RETURNING id
+       )
+       INSERT INTO invoices (business_id, customer_id, customer_name, customer_phone, number,
+                             subtotal, tax, total, public_token, idempotency_key)
+       SELECT $1, id, $2, $3, $4, $5, $6, $7, $8, $9 FROM customer
+       RETURNING *`,
+      [
+        business.id,
+        input.customer.name,
+        input.customer.phone,
+        number,
+        totals.subtotalPaise,
+        totals.taxPaise,
+        totals.totalPaise,
+        randomBytes(16).toString("base64url"),
+        input.idempotencyKey,
+      ],
+    );
+    const row = rows[0]!;
+    await tx.query(
+      `INSERT INTO invoice_items (invoice_id, position, name, qty, price, tax_rate_percent, amount, tax)
+       SELECT $1, * FROM unnest($2::int[], $3::text[], $4::numeric[], $5::bigint[], $6::numeric[], $7::bigint[], $8::bigint[])`,
+      [
+        row.id,
+        totals.items.map((_, i) => i),
+        totals.items.map((i) => i.name),
+        totals.items.map((i) => i.qty),
+        totals.items.map((i) => i.pricePaise),
+        totals.items.map((i) => i.taxRatePercent),
+        totals.items.map((i) => i.amountPaise),
+        totals.items.map((i) => i.taxPaise),
+      ],
+    );
+    const job = { invoiceId: row.id, businessId: business.id };
+    await enqueue(boss, tx, "pdf", job);
+    await enqueue(boss, tx, "qr", job);
+    return { invoice: toInvoice(row, totals.items), created: true };
+  });
+}
+
+export function invoiceRoutes(app: FastifyInstance, boss: PgBoss): void {
+  app.post("/invoices", async (req, reply) => {
+    const business = await requireBusiness(req);
+    const { invoice, created } = await createInvoice(boss, business, createSchema.parse(req.body));
+    return reply.code(created ? 201 : 200).send(invoice);
+  });
+
+  app.get("/invoices", async (req): Promise<ListInvoicesResponse> => {
+    const business = await requireBusiness(req);
+    const { cursor, limit } = z
+      .object({ cursor: z.coerce.number().int().optional(), limit: z.coerce.number().int().min(1).max(100).default(30) })
+      .parse(req.query);
+    const [page, unpaid] = await Promise.all([
+      pool.query<InvoiceRow>(
+        `SELECT * FROM invoices WHERE business_id = $1 AND ($2::bigint IS NULL OR seq < $2)
+         ORDER BY seq DESC LIMIT $3`,
+        [business.id, cursor ?? null, limit + 1],
+      ),
+      pool.query(
+        "SELECT coalesce(sum(total), 0)::bigint AS total FROM invoices WHERE business_id = $1 AND payment_status = 'UNPAID'",
+        [business.id],
+      ),
+    ]);
+    const rows = page.rows.slice(0, limit);
+    return {
+      invoices: rows.map(toSummary),
+      nextCursor: page.rows.length > limit ? String(rows.at(-1)!.seq) : null,
+      unpaidTotalPaise: unpaid.rows[0].total,
+    };
+  });
+
+  app.get("/invoices/:id", async (req): Promise<Invoice> => {
+    const business = await requireBusiness(req);
+    const id = z.object({ id: z.uuid() }).safeParse(req.params).data?.id;
+    const { rows } = await pool.query<InvoiceRow>("SELECT * FROM invoices WHERE id = $1 AND business_id = $2", [
+      id ?? null,
+      business.id,
+    ]);
+    if (!rows[0]) throw new AppError(404, "not_found", "Invoice not found");
+    return toInvoice(rows[0], await loadItems(pool, rows[0].id));
+  });
+
+  app.get("/suggestions", async (req): Promise<SuggestionsResponse> => {
+    const business = await requireBusiness(req);
+    const [customers, items] = await Promise.all([
+      pool.query("SELECT name, phone FROM customers WHERE business_id = $1 ORDER BY last_used_at DESC LIMIT 200", [
+        business.id,
+      ]),
+      // Latest price for each item seen in the shop's last 200 invoices.
+      pool.query(
+        `SELECT DISTINCT ON (lower(it.name)) it.name, it.price
+         FROM (SELECT id, seq FROM invoices WHERE business_id = $1 ORDER BY seq DESC LIMIT 200) inv
+         JOIN invoice_items it ON it.invoice_id = inv.id
+         ORDER BY lower(it.name), inv.seq DESC`,
+        [business.id],
+      ),
+    ]);
+    return {
+      customers: customers.rows,
+      items: items.rows.map((r) => ({ name: r.name, pricePaise: r.price })),
+    };
+  });
+}
