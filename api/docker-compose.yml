@@ -15,5 +15,15 @@ services:
       interval: 2s
       timeout: 3s
       retries: 20
+  valkey:
+    image: valkey/valkey:9
+    command: valkey-server --save ""
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
 volumes:
   pgdata:
