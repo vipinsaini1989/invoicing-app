@@ -1,0 +1,135 @@
+import { type FormEvent, useState } from "react";
+import { Link, useNavigate } from "react-router";
+import { calculateTotals, effectiveTaxRate, formatPaise, type InvoiceItemInput, LIMITS } from "@invoicing/shared";
+import { api, RequestError } from "../api.ts";
+import { ErrorText, Screen } from "../ui.tsx";
+import { useLoad } from "../useLoad.ts";
+
+interface Line {
+  key: number;
+  name: string;
+  qty: string;
+  price: string;
+}
+const emptyLine = (key: number): Line => ({ key, name: "", qty: "1", price: "" });
+const toItem = (l: Line): InvoiceItemInput => ({
+  name: l.name.trim(),
+  qty: Number(l.qty) || 0,
+  pricePaise: Math.round((Number(l.price) || 0) * 100),
+});
+
+export function NewInvoice() {
+  const navigate = useNavigate();
+  // Made once per form, so a double tap or a retry after a lost reply returns the same invoice.
+  const [idempotencyKey] = useState(() => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, "0")).join(""));
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+  const [lines, setLines] = useState<Line[]>([emptyLine(0)]);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  // The form works without these; they only add autocomplete, the GST preview and the limit notice.
+  const { data: suggestions } = useLoad(() => api.suggestions(), []);
+  const { data: me } = useLoad(() => api.me(), []);
+
+  const totals = calculateTotals(lines.map(toItem), me ? effectiveTaxRate(me.business) : 0);
+  const limitReached = !!me?.usage.monthlyLimit && me.usage.invoicesThisMonth >= me.usage.monthlyLimit;
+
+  const update = (key: number, change: Partial<Line>) =>
+    setLines((all) => all.map((l) => (l.key === key ? { ...l, ...change } : l)));
+
+  function changeItemName(line: Line, value: string) {
+    const known = suggestions?.items.find((i) => i.name === value);
+    update(line.key, { name: value, ...(known && !line.price && { price: String(known.pricePaise / 100) }) });
+  }
+  function changeCustomer(value: string) {
+    setName(value);
+    const known = suggestions?.customers.find((c) => c.name === value);
+    if (known && !phone) setPhone(known.phone);
+  }
+
+  async function submit(e: FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setError("");
+    try {
+      const invoice = await api.createInvoice({
+        idempotencyKey,
+        customer: { name: name.trim(), phone },
+        items: lines.map(toItem),
+      });
+      navigate(`/invoices/${invoice.id}`, { replace: true });
+    } catch (err) {
+      setError(err instanceof RequestError ? err.message : "Something went wrong. Please try again.");
+      setBusy(false);
+    }
+  }
+
+  return (
+    <form onSubmit={submit}>
+      <Screen
+        title="New invoice"
+        back="/invoices"
+        // A shop with no invoices always lands here, so this is its only way to Settings.
+        action={me?.usage.invoicesThisMonth === 0 && <Link className="button plain" to="/settings">Settings</Link>}
+        footer={
+          <>
+            <ErrorText>{error}</ErrorText>
+            <div className="total-line">
+              <span className="muted">{totals.taxPaise > 0 ? `Total with ${formatPaise(totals.taxPaise)} GST` : "Total"}</span>
+              <strong className="num">{formatPaise(totals.totalPaise)}</strong>
+            </div>
+            <button disabled={busy || limitReached}>{busy ? "Creating…" : "Create"}</button>
+          </>
+        }
+      >
+        {limitReached && (
+          <p className="notice">
+            You have used all {me.usage.monthlyLimit} free invoices this month. Your existing invoices are still available.
+          </p>
+        )}
+        <section className="card">
+          <label>
+            Customer name
+            <input list="customers" autoFocus required maxLength={100} autoComplete="off" value={name} onChange={(e) => changeCustomer(e.target.value)} />
+          </label>
+          <label>
+            Mobile number
+            <input type="tel" inputMode="numeric" required maxLength={10} pattern="[6-9][0-9]{9}" title="10-digit mobile number"
+              autoComplete="off" value={phone} onChange={(e) => setPhone(e.target.value.replace(/\D/g, ""))} />
+          </label>
+        </section>
+        <section className="card">
+          {lines.map((line, i) => (
+            <div className="item-edit" key={line.key}>
+              <label>
+                Item {i + 1}
+                <input list="items" required maxLength={200} autoComplete="off" value={line.name} onChange={(e) => changeItemName(line, e.target.value)} />
+              </label>
+              <label>
+                Qty
+                <input type="number" inputMode="decimal" required min="0.001" max={LIMITS.maxQty} step="0.001" value={line.qty}
+                  onChange={(e) => update(line.key, { qty: e.target.value })} />
+              </label>
+              <label>
+                Price (₹)
+                <input type="number" inputMode="decimal" required min="0" max={LIMITS.maxPricePaise / 100} step="0.01" value={line.price}
+                  onChange={(e) => update(line.key, { price: e.target.value })} />
+              </label>
+              {lines.length > 1 && (
+                <button type="button" className="icon" style={{ color: "inherit" }} aria-label={`Remove item ${i + 1}`}
+                  onClick={() => setLines((all) => all.filter((l) => l.key !== line.key))}>×</button>
+              )}
+            </div>
+          ))}
+          {lines.length < LIMITS.maxItems && (
+            <button type="button" className="secondary" onClick={() => setLines((all) => [...all, emptyLine(all.at(-1)!.key + 1)])}>
+              Add another item
+            </button>
+          )}
+        </section>
+        <datalist id="customers">{suggestions?.customers.map((c) => <option key={c.name + c.phone} value={c.name}>{c.phone}</option>)}</datalist>
+        <datalist id="items">{suggestions?.items.map((i) => <option key={i.name} value={i.name}>{formatPaise(i.pricePaise)}</option>)}</datalist>
+      </Screen>
+    </form>
+  );
+}
