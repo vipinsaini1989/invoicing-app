@@ -1,12 +1,20 @@
 import type { ReactNode } from "react";
+import { cn } from "cn";
 import { ArrowLeftIcon } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/button";
 
-/** Phone-width page: title bar, content, and actions pinned to the bottom. */
-export function Screen(props: { title?: ReactNode; back?: string; action?: ReactNode; footer?: ReactNode; children: ReactNode }) {
+/** Title bar, content, and actions pinned to the bottom. Phone width unless `wide`, which grows on desktop. */
+export function Screen(props: {
+  wide?: boolean;
+  title?: ReactNode;
+  back?: string;
+  action?: ReactNode;
+  footer?: ReactNode;
+  children: ReactNode;
+}) {
   return (
-    <div className="mx-auto flex min-h-dvh max-w-lg flex-col">
+    <div className={cn("mx-auto flex min-h-dvh max-w-lg flex-col", props.wide && "md:max-w-4xl")}>
       {props.title && (
         <header className="flex min-h-16 items-center gap-1 px-4 py-2">
           {props.back && (
