@@ -14,7 +14,8 @@ import {
   type SuggestionsResponse,
 } from "@invoicing/shared";
 import { z } from "zod";
-import { phoneSchema, requireBusiness } from "./auth.ts";
+import { invoicesThisMonth, phoneSchema, requireBusiness } from "./auth.ts";
+import { config } from "./config.ts";
 import { type Db, pool, transaction } from "./db.ts";
 import { AppError } from "./errors.ts";
 import { enqueue } from "./queue.ts";
@@ -133,6 +134,15 @@ export async function createInvoice(
     if (existing.rows[0]) {
       const row = existing.rows[0];
       return { invoice: toInvoice(row, await loadItems(tx, row.id)), created: false };
+    }
+
+    // Blocks only new invoices; lists, old invoices and customer links keep working.
+    if (business.plan === "FREE" && (await invoicesThisMonth(tx, business.id)) >= config.freeMonthlyInvoices) {
+      throw new AppError(
+        403,
+        "free_limit_reached",
+        `You have used all ${config.freeMonthlyInvoices} free invoices this month. Your existing invoices are still available.`,
+      );
     }
 
     const fy = financialYear(new Date());
