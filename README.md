@@ -20,6 +20,7 @@ npm install
 docker compose up -d --wait   # Postgres and Valkey. Without Docker: npm run db and npm run valkey (keep both open)
 npm run dev                   # API
 npm run worker                # makes PDFs and QR codes, confirms missed payments
+                              # or npm run workers: 1 to 4 workers, added when jobs wait over 10 seconds
 ```
 
 **Frontend**, in `web/`:
@@ -52,7 +53,7 @@ npm run monitoring   # in api/; the first start downloads a Grafana plugin
 | Dashboard (Grafana) | http://localhost:3000 |
 | Alerts (Prometheus) | http://localhost:9090/alerts |
 
-The API and worker show their numbers at `/metrics` on ports 9101 and 9102, on this machine only. Settings, alerts and the dashboard are in `api/monitoring/`. To see the queue rise and drain, run `npm run load` with the dashboard open.
+The API and worker show their numbers at `/metrics` on ports 9101 (API) and 9102 to 9105 (workers), on this machine only. Settings, alerts and the dashboard are in `api/monitoring/`. To see the queue rise and drain, run `npm run load` with the dashboard open.
 
 ## Types
 
@@ -69,6 +70,7 @@ npm test            # needs Postgres and Valkey; uses its own database, invoicin
 npm run load        # needs API and worker running: 500 creates at once, every webhook sent twice
 LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
 npm run load:fair   # one shop creates 500, ten others one each; needs only Postgres
+npm run load:scale  # one worker against the autoscaler, with a simulated network delay; needs only Postgres
 ```
 
 ## Faked for the demo
@@ -78,7 +80,7 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
 
-- Worker autoscaling
+- Autoscaling across machines; `npm run workers` only adds workers on one
 - Sending alerts by phone or email; they only show in Prometheus
 - Partial payments, and undoing a cash payment
 - A screen for payments that need review; they are in `payments.review_reason`
