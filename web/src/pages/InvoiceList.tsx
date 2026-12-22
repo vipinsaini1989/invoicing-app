@@ -74,7 +74,7 @@ export function InvoiceList() {
                     </div>
                     <div className="grid justify-items-end gap-1 md:contents">
                       <span className="tabular-nums md:order-4 md:text-right">{formatPaise(i.totalPaise)}</span>
-                      <span className="md:order-5 md:text-right"><PaymentBadge status={i.paymentStatus} /></span>
+                      <span className="md:order-5 md:text-right"><PaymentBadge status={i.paymentStatus} via={i.paidVia} /></span>
                     </div>
                   </Link>
                 </li>

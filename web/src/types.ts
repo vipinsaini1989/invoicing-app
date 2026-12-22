@@ -2,6 +2,8 @@
 /** All money is an integer number of paise. All timestamps are ISO 8601 UTC. */
 
 export type PaymentStatus = "UNPAID" | "PAID";
+/** How a PAID invoice was paid: confirmed by the gateway, or cash marked by the shop owner. */
+export type PaidVia = "ONLINE" | "CASH";
 export type PdfStatus = "PREPARING" | "RETRYING" | "READY";
 export type QrStatus = "PREPARING" | "READY";
 export type Plan = "FREE" | "PAID";
@@ -82,6 +84,8 @@ export interface InvoiceSummary {
   customerName: string;
   totalPaise: number;
   paymentStatus: PaymentStatus;
+  /** Null while unpaid. */
+  paidVia: PaidVia | null;
   pdfStatus: PdfStatus;
 }
 export interface Invoice extends InvoiceSummary {
@@ -118,6 +122,8 @@ export interface PublicInvoice {
   taxPaise: number;
   totalPaise: number;
   paymentStatus: PaymentStatus;
+  /** Null while unpaid. */
+  paidVia: PaidVia | null;
   paidAt: string | null;
   pdfStatus: PdfStatus;
   /** Gateway checkout page; null while the order is being prepared. */

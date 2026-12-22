@@ -47,7 +47,7 @@ export function PublicPage() {
     >
       <div className="empty:hidden" aria-live="polite">
         {paid ? (
-          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
+          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} via={invoice.paidVia} />
         ) : returnedFromPayment ? (
           <Alert variant="warning" role="status">
             <AlertTitle>Confirming payment…</AlertTitle>
