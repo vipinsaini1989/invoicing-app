@@ -18,7 +18,7 @@ await admin.connect();
 await admin.query(`DROP DATABASE IF EXISTS ${DB} WITH (FORCE)`);
 await admin.query(`CREATE DATABASE ${DB}`);
 url.pathname = `/${DB}`;
-Object.assign(process.env, { DATABASE_URL: url.href, STORAGE_DIR: ".data/fairness-files" });
+Object.assign(process.env, { DATABASE_URL: url.href, STORAGE_DIR: ".data/fairness-files", WORKER_METRICS_PORT: "0" });
 
 const { config } = await import("../src/config.ts");
 const { migrate, pool } = await import("../src/db.ts");

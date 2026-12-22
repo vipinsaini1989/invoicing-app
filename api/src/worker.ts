@@ -1,6 +1,8 @@
 import type { PgBoss, WorkOptions } from "pg-boss";
+import { config } from "./config.ts";
 import { migrate, pool } from "./db.ts";
 import { makePdf, makeQr, requeueUnfinished, sendReceipt } from "./jobs.ts";
+import { measureJob, startMetricsServer } from "./metrics.ts";
 import { recheckPayments } from "./payments.ts";
 import { createBoss, type QueueName, startBoss } from "./queue.ts";
 
@@ -15,7 +17,7 @@ async function handle(boss: PgBoss, queue: QueueName, batchSize: number, run: (i
       Promise.all(
         jobs.map(async (job) => {
           try {
-            await run(job.data.invoiceId);
+            await measureJob(queue, () => run(job.data.invoiceId));
             return { id: job.id, status: "completed" as const };
           } catch (err) {
             const message = (err as Error).message;
@@ -39,9 +41,11 @@ await boss.work("recheck", async () => {
   await requeueUnfinished(boss);
 });
 await boss.schedule("recheck", "* * * * *");
+const metrics = startMetricsServer(config.workerMetricsPort);
 console.log("Worker ready");
 
 const stop = async () => {
+  metrics.close();
   await boss.stop();
   await pool.end();
   process.exit(0);

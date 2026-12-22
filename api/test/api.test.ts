@@ -1,6 +1,8 @@
 import "./setup.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
+import type { AddressInfo } from "node:net";
 import { after, before, test } from "node:test";
 import { calculateTotals } from "../src/totals.ts";
 import type { Invoice, LoginResponse, PublicInvoice } from "../src/types.ts";
@@ -15,6 +17,7 @@ const { makePdf, makeQr, sendReceipt } = await import("../src/jobs.ts");
 const { recheckPayments } = await import("../src/payments.ts");
 const { financialYear } = await import("../src/invoices.ts");
 const { sendWebhook } = await import("../src/gateway.ts");
+const { reportDatabaseMetrics, startMetricsServer } = await import("../src/metrics.ts");
 const { LIMITS } = await import("../src/rate-limit.ts");
 
 const boss = createBoss("api");
@@ -187,6 +190,39 @@ test("with Valkey down, billing works and logins are still limited", async () =>
   assert.equal(created.status, 201);
   assert.equal(countOf(guesses, 429), 3);
   assert.equal(rightOtp.status, 200);
+});
+
+test("health fails when the database does", async () => {
+  const health = () => call<{ ok: boolean }>("GET", "/health");
+  assert.deepEqual([(await health()).status, (await health()).body], [200, { ok: true }]);
+  const query = pool.query;
+  pool.query = (() => Promise.reject(new Error("database down"))) as unknown as typeof pool.query;
+  const down = await health().finally(() => (pool.query = query));
+  assert.deepEqual([down.status, down.body], [503, { ok: false }]);
+});
+
+test("metrics show requests by route, queue wait and payments to review, and nothing private", async () => {
+  reportDatabaseMetrics();
+  const server = startMetricsServer(0);
+  await once(server, "listening");
+  const { port } = server.address() as AddressInfo;
+  const shop = await newShop();
+  const invoice = await newInvoice(shop.token);
+  await view(invoice.id, shop.token);
+  await sendWebhook({ event: "payment.captured", orderId: invoice.orderId, paymentId: `pay_${randomUUID()}`, amountPaise: 1, method: "upi" });
+  await makePdf(invoice.id);
+
+  const res = await fetch(`http://127.0.0.1:${port}/metrics`);
+  const text = await res.text();
+  server.close();
+  assert.equal(res.status, 200);
+  assert.match(text, /http_request_duration_seconds_count\{method="GET",route="\/invoices\/:id",status="200"\} [1-9]/);
+  assert.match(text, /queue_waiting_jobs\{queue="pdf"\} [1-9]/);
+  assert.match(text, /queue_oldest_job_seconds\{queue="pdf"\} \d*\.\d+/);
+  assert.match(text, /payments_needing_review [1-9]/);
+  assert.match(text, /pdf_ready_seconds_count [1-9]/);
+  for (const secret of [invoice.id, invoice.publicToken, shop.id, invoice.orderId]) assert.ok(!text.includes(secret));
+  assert.equal((await call("GET", "/metrics")).status, 404, "not on the public port");
 });
 
 test("GST applies only once a GSTIN is set", async () => {

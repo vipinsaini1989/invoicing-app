@@ -5,6 +5,8 @@ import { ZodError } from "zod";
 import { authRoutes } from "./auth.ts";
 import { AppError } from "./errors.ts";
 import { fakeGatewayRoutes } from "./gateway.ts";
+import { pool } from "./db.ts";
+import { measureRequests } from "./metrics.ts";
 import { invoiceRoutes } from "./invoices.ts";
 import { paymentRoutes } from "./payments.ts";
 import { publicRoutes } from "./public.ts";
@@ -16,6 +18,8 @@ export function buildServer(boss: PgBoss, valkeyUrl = config.valkeyUrl): Fastify
   const app = Fastify({ logger: { level: process.env.LOG_LEVEL ?? "warn" }, trustProxy: "loopback" });
   const limits = createRateLimits(valkeyUrl);
   app.addHook("onClose", async () => limits.close());
+
+  measureRequests(app);
 
   app.setErrorHandler((err, req, reply) => {
     const send = (status: number, code: ApiError["error"]["code"], message: string) =>
@@ -32,7 +36,20 @@ export function buildServer(boss: PgBoss, valkeyUrl = config.valkeyUrl): Fastify
     reply.code(404).send({ error: { code: "not_found", message: "Not found" } } satisfies ApiError),
   );
 
-  app.get("/health", async () => ({ ok: true }));
+  // For a load balancer: false means "send requests elsewhere". Valkey is left out, as we work without it.
+  app.get("/health", async (req, reply) => {
+    try {
+      const timeout = AbortSignal.timeout(2000);
+      await Promise.race([
+        pool.query("SELECT 1"),
+        new Promise((_, reject) => timeout.addEventListener("abort", () => reject(new Error("Database too slow")))),
+      ]);
+      return { ok: true };
+    } catch (err) {
+      req.log.error(err, "Health check failed");
+      return reply.code(503).send({ ok: false });
+    }
+  });
   authRoutes(app, limits);
   invoiceRoutes(app, boss, limits);
   publicRoutes(app, limits);

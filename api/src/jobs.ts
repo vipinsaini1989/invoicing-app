@@ -3,6 +3,7 @@ import QRCode from "qrcode";
 import { pool } from "./db.ts";
 import { gateway } from "./gateway.ts";
 import { type InvoiceRow, loadItems, shopOf } from "./invoices.ts";
+import { pdfReady } from "./metrics.ts";
 import { renderInvoicePdf } from "./pdf.ts";
 import { publicUrl } from "./public.ts";
 import { pdfKey, storage } from "./storage.ts";
@@ -26,7 +27,12 @@ export async function makePdf(invoiceId: string): Promise<void> {
       publicUrl: publicUrl(r.public_token),
     });
     await storage.put(pdfKey(r.business_id, invoiceId), pdf);
-    await pool.query("UPDATE invoices SET pdf_status = 'READY', pdf_ready_at = now() WHERE id = $1", [invoiceId]);
+    const done = await pool.query(
+      `UPDATE invoices SET pdf_status = 'READY', pdf_ready_at = now() WHERE id = $1 AND pdf_status <> 'READY'
+       RETURNING extract(epoch FROM now() - created_at)::float8 AS seconds`,
+      [invoiceId],
+    );
+    if (done.rows[0]) pdfReady.observe(done.rows[0].seconds);
   } catch (err) {
     await pool.query("UPDATE invoices SET pdf_status = 'RETRYING' WHERE id = $1 AND pdf_status = 'PREPARING'", [
       invoiceId,
