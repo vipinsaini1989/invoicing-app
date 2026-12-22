@@ -1,0 +1,54 @@
+# Invoicing app: guide for coding agents
+
+Mobile-first billing for Indian shop owners. `api/` and `web/` are independent apps in one repo: no root package, no shared code. Run npm inside each folder.
+
+## Read first
+
+| File | For |
+|---|---|
+| [REQUIREMENT.md](REQUIREMENT.md) | Original requirement |
+| [doc/kb-frontend.md](doc/kb-frontend.md) | User journey, pages, UI rules |
+| [doc/kb-backend.md](doc/kb-backend.md) | Tables, key flows, scaling plan |
+| [API.md](API.md) | Contract between web and api |
+| [README.md](README.md) | Setup, ports, what is faked or not built |
+
+The kb files are the original design. Where they differ from the code, the code is current.
+
+## Commands
+
+| Folder | Command | |
+|---|---|---|
+| `api/` | `npm run db` | Postgres without Docker, port 5433 |
+| `api/` | `npm run dev` | API, port 4000 |
+| `api/` | `npm run worker` | PDFs, QR codes, payment recheck. Without it both stay "Preparing" |
+| `api/` | `npm test` | Needs Postgres |
+| `api/` | `npm run load` | Needs API and worker running. Also run with `LOAD_SHOPS=500` |
+| `web/` | `npm run dev` | Web, port 5173 |
+| both | `npm run typecheck` | |
+
+Before finishing: typecheck the app you changed. For `api/`, run the tests; for create, queue or payment changes, run both load tests. For `web/`, check the page at phone and desktop widths.
+
+## Rules that must hold
+
+- **Money is integer paise.** Never store or send decimals.
+- **Only `recordPayment` (`api/src/payments.ts`) marks an invoice PAID.** The browser never does.
+- **Creating an invoice never waits for the PDF, QR or WhatsApp.** They are queued in the same DB transaction as the invoice.
+- **Jobs must be safe to run twice.** The queue retries them.
+- **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.
+- **The free limit blocks only new invoices,** never viewing old ones.
+- **Verify webhook signatures on the raw body.**
+- **Public endpoints return no internal ids and no customer phone.**
+
+## Changing things
+
+- **Endpoint:** update `API.md`, `api/src/types.ts` and `web/src/types.ts` together. Nothing checks this automatically.
+- **Totals or GST:** `api/src/totals.ts` decides the saved total; `web/src/totals.ts` is the form preview. Keep them the same.
+- **Database:** add a new numbered file in `api/migrations/`. Never edit one that has already run.
+- **Real gateway:** replace the functions in `api/src/gateway.ts`.
+
+## Web conventions
+
+- React, `react-router`, Tailwind v4, shadcn/ui. Add components with `npx shadcn@latest add <name>` in `web/`.
+- `src/components/ui/` is shadcn code adjusted for touch: 48 px buttons and inputs. Keep that when adding more.
+- Colours are variables in `src/index.css`. Use tokens such as `bg-primary`, not hex values.
+- Design for phones first; use `md:` for desktop. `<Screen wide>` gives the wider desktop layout.
