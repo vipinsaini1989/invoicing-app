@@ -26,12 +26,13 @@ export async function startBoss(boss: PgBoss): Promise<void> {
   await boss.createQueue("recheck", { policy: "exclusive", retryLimit: 0, expireInSeconds: 300 });
 }
 
-/** Queues a job inside the caller's transaction: both commit or neither does. */
+/** Queues a job inside the caller's transaction: both commit or neither does. Higher priority runs first. */
 export async function enqueue(
   boss: PgBoss,
   tx: pg.PoolClient,
   queue: QueueName,
   invoiceId: string,
+  priority = 0,
 ): Promise<void> {
-  await boss.send(queue, { invoiceId }, { db: { executeSql: (text, values) => tx.query(text, values) } });
+  await boss.send(queue, { invoiceId }, { priority, db: { executeSql: (text, values) => tx.query(text, values) } });
 }

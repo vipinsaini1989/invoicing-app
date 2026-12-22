@@ -186,6 +186,14 @@ export async function createInvoice(
       );
     }
 
+    // Shops take turns: a shop's first waiting invoice gets priority 0, its hundredth -99. So one shop's
+    // bulk upload can't hold up the others, and no worker sits idle as it would with a limit per shop.
+    const waiting = await tx.query(
+      "SELECT count(*) AS n FROM invoices WHERE business_id = $1 AND (pdf_status <> 'READY' OR qr_status <> 'READY')",
+      [business.id],
+    );
+    const priority = -waiting.rows[0].n;
+
     const fy = financialYear(new Date());
     const counter = await tx.query(
       `INSERT INTO invoice_counters VALUES ($1, $2, 1)
@@ -237,8 +245,8 @@ export async function createInvoice(
         totals.items.map((i) => i.taxPaise),
       ],
     );
-    await enqueue(boss, tx, "pdf", row.id);
-    await enqueue(boss, tx, "qr", row.id);
+    await enqueue(boss, tx, "pdf", row.id, priority);
+    await enqueue(boss, tx, "qr", row.id, priority);
     return { invoice: toInvoice(row, totals.items), created: true };
   }));
 }

@@ -99,6 +99,22 @@ test("numbers have no gaps after a failed create", async () => {
   assert.match(body.number, /\/0001$/);
 });
 
+test("each waiting invoice puts a shop further back in the queue, without affecting other shops", async () => {
+  const [bulk, small] = [await newShop(), await newShop()];
+  const create = async (token: string) => (await call<Invoice>("POST", "/invoices", invoiceBody(), token)).body.id;
+  const priority = async (id: string) =>
+    (await pool.query("SELECT name, priority FROM pgboss.job WHERE data->>'invoiceId' = $1 ORDER BY name", [id])).rows.map((r) => r.priority);
+
+  const ids = await Promise.all([1, 2, 3].map(() => create(bulk.token)));
+  const all = await Promise.all(ids.map(priority));
+  assert.deepEqual(all.sort((a, b) => b[0] - a[0]), [[0, 0], [-1, -1], [-2, -2]]);
+  assert.deepEqual(await priority(await create(small.token)), [0, 0]);
+
+  // Once its work is done, the shop is back at the front.
+  await Promise.all(ids.flatMap((id) => [makePdf(id), makeQr(id)]));
+  assert.deepEqual(await priority(await create(bulk.token)), [0, 0]);
+});
+
 test("GST applies only once a GSTIN is set", async () => {
   const shop = await newShop();
   assert.equal((await newInvoice(shop.token)).totalPaise, 12000);
