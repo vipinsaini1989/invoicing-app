@@ -69,7 +69,7 @@ Errors: `400 invalid_request`, `401 bad_signature`, `404 not_found` (unknown ord
 | `GET /invoices?cursor=&limit=` | → `ListInvoicesResponse`, newest first |
 | `GET /suggestions` | → `SuggestionsResponse` (recent customers and items) |
 | `GET /public/:token/pdf` | → PDF file; `409 not_ready` |
-| `GET /health` | → `{ "ok": true }`; `503 { "ok": false }` when the database is unreachable |
+| `GET /health` | → `{ "ok": true }`; `503 { "ok": false }` when the database is unreachable or the server is about to stop |
 
 ## Fake gateway (demo only)
 

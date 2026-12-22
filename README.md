@@ -53,7 +53,16 @@ npm run monitoring   # in api/; the first start downloads a Grafana plugin
 | Dashboard (Grafana) | http://localhost:3000 |
 | Alerts (Prometheus) | http://localhost:9090/alerts |
 
-The API and worker show their numbers at `/metrics` on ports 9101 (API) and 9102 to 9105 (workers), on this machine only. Settings, alerts and the dashboard are in `api/monitoring/`. To see the queue rise and drain, run `npm run load` with the dashboard open.
+The API and worker show their numbers at `/metrics` on ports 9101 and 9111 (API) and 9102 to 9105 (workers), on this machine only. Settings, alerts and the dashboard are in `api/monitoring/`. To see the queue rise and drain, run `npm run load` with the dashboard open.
+
+## Two API servers (optional)
+
+```sh
+brew install caddy
+npm run apis   # in api/, instead of npm run dev
+```
+
+Caddy listens on port 4000 and shares requests between two API servers on 4001 and 4002. If one stops, the other takes over and it is started again. To replace them one by one, as in a release, run the `kill -HUP` command it prints.
 
 ## Types
 
@@ -70,6 +79,7 @@ npm test            # needs Postgres and Valkey; uses its own database, invoicin
 npm run load        # needs API and worker running: 500 creates at once, every webhook sent twice
 LOAD_SHOPS=500 npm run load   # same, spread over 500 shops
 npm run load:fair   # one shop creates 500, ten others one each; needs only Postgres
+npm run load:failover   # two API servers: replaced one by one, then one killed; needs Postgres, Valkey and Caddy
 npm run load:scale  # one worker against the autoscaler, with a simulated network delay; needs only Postgres
 ```
 
@@ -80,6 +90,7 @@ The API refuses to start with `NODE_ENV=production` while these are in place.
 
 ## Not built
 
+- A standby database; Postgres is still a single point of failure
 - Autoscaling across machines; `npm run workers` only adds workers on one
 - Sending alerts by phone or email; they only show in Prometheus
 - Partial payments, and undoing a cash payment

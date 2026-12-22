@@ -21,11 +21,13 @@ The kb files are the original design. Where they differ from the code, the code 
 | `api/` | `npm run workers` | Use instead of `worker`: 1 to 4 workers, by how long jobs wait |
 | `api/` | `npm run valkey` | Rate limit counts, port 6379 |
 | `api/` | `npm run dev` | API, port 4000 |
+| `api/` | `npm run apis` | Use instead of `dev`: two API servers behind Caddy |
 | `api/` | `npm run worker` | PDFs, QR codes, payment recheck. Without it both stay "Preparing" |
 | `api/` | `npm run monitoring` | Prometheus (9090) and Grafana (3000). Optional |
 | `api/` | `npm test` | Needs Postgres and Valkey |
 | `api/` | `npm run load` | Needs API and worker running. Also run with `LOAD_SHOPS=500` |
 | `api/` | `npm run load:fair` | Queue fairness between shops. Needs only Postgres |
+| `api/` | `npm run load:failover` | A release and a crash with two API servers. Needs Postgres, Valkey, Caddy |
 | `api/` | `npm run load:scale` | Autoscaler. Needs only Postgres |
 | `web/` | `npm run dev` | Web, port 5173 |
 | both | `npm run typecheck` | |
@@ -40,7 +42,8 @@ Before finishing: typecheck the app you changed. For `api/`, run the tests; for 
 - **An issued invoice never changes.** The seller's details are copied onto it (`shopOf` in `api/src/invoices.ts`); never read them from `businesses`.
 - **Creating an invoice never waits for the PDF, QR or WhatsApp.** They are queued in the same DB transaction as the invoice.
 - **Shops take turns in the queue.** Job priority drops with each invoice the shop has waiting (`createInvoice`). Don't swap this for `groupConcurrency`: part-full batches make the worker pause.
-- **Workers × their DB connections, plus the API, must stay under Postgres's limit (100).** Check before raising `WORKERS_MAX` or a pool size.
+- **The API keeps nothing in memory that another server needs.** Shared state goes in Postgres or Valkey.
+- **Workers × their DB connections, plus each API server's, must stay under Postgres's limit (100).** Check before raising `WORKERS_MAX` or a pool size.
 - **Jobs must be safe to run twice.** The queue retries them.
 - **Creates queue per shop and are capped below the DB pool** (`api/src/invoices.ts`). Without this, a burst stalls every shop.
 - **The free limit blocks only new invoices,** never viewing old ones.
