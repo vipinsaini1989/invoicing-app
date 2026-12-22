@@ -1,9 +1,16 @@
 import { useParams } from "react-router";
-import { formatPaise } from "../money.ts";
-import type { Invoice } from "../types.ts";
-import { api } from "../api.ts";
-import { formatDate, ItemsTable, LoadState, PaymentBadge, PdfBadge, Screen } from "../ui.tsx";
-import { useLoad } from "../useLoad.ts";
+import { formatPaise } from "@/money.ts";
+import type { Invoice } from "@/types.ts";
+import { api } from "@/api.ts";
+import { ItemsTable } from "@/components/items-table";
+import { LoadState } from "@/components/load-state";
+import { PaidNotice } from "@/components/paid-notice";
+import { Screen } from "@/components/screen";
+import { PaymentBadge, PdfBadge } from "@/components/status-badge";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { formatDate } from "@/date.ts";
+import { useLoad } from "@/useLoad.ts";
 
 // Quick while files are being made, slower while waiting for the customer to pay.
 const pollMs = (i: Invoice) => (i.pdfStatus !== "READY" || i.qrStatus !== "READY" ? 1000 : i.paymentStatus === "UNPAID" ? 3000 : null);
@@ -26,42 +33,47 @@ export function InvoicePage() {
       back="/invoices"
       footer={
         <>
-          <a className="button" href={whatsappUrl(invoice)} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+          <Button asChild>
+            <a href={whatsappUrl(invoice)} target="_blank" rel="noreferrer">Share on WhatsApp</a>
+          </Button>
           {invoice.pdfStatus === "READY" ? (
-            <a className="button secondary" href={api.pdfUrl(invoice.publicToken)} target="_blank" rel="noreferrer">Download PDF</a>
+            <Button asChild variant="outline">
+              <a href={api.pdfUrl(invoice.publicToken)} target="_blank" rel="noreferrer">Download PDF</a>
+            </Button>
           ) : (
-            <button className="secondary" disabled>PDF is being prepared</button>
+            <Button variant="outline" disabled>PDF is being prepared</Button>
           )}
         </>
       }
     >
-      <div className="badges" aria-live="polite">
+      <div className="flex flex-wrap gap-2" aria-live="polite">
         <PaymentBadge status={invoice.paymentStatus} />
         <PdfBadge status={invoice.pdfStatus} />
       </div>
       {paid ? (
-        <div className="paid-mark">
-          <div className="big num">{formatPaise(invoice.totalPaise)}</div>
-          <div>Paid on {formatDate(invoice.paidAt!)}</div>
-        </div>
+        <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
       ) : (
-        <section className="card">
-          {invoice.qrSvg ? (
-            // Markup made by our own worker from the payment link, never from user text.
-            <div className="qr" role="img" aria-label="Payment QR code" dangerouslySetInnerHTML={{ __html: invoice.qrSvg }} />
-          ) : (
-            <div className="qr waiting">Preparing QR…</div>
-          )}
-          <p style={{ textAlign: "center" }}>Customer scans to pay <strong className="num">{formatPaise(invoice.totalPaise)}</strong></p>
-        </section>
+        <Card>
+          <CardContent className="grid justify-items-center gap-3 text-base">
+            {invoice.qrSvg ? (
+              // Markup made by our own worker from the payment link, never from user text.
+              <div className="size-50 [&_svg]:size-full" role="img" aria-label="Payment QR code" dangerouslySetInnerHTML={{ __html: invoice.qrSvg }} />
+            ) : (
+              <div className="grid size-50 place-items-center rounded-lg bg-muted text-muted-foreground">Preparing QR…</div>
+            )}
+            <p>Customer scans to pay <strong className="tabular-nums">{formatPaise(invoice.totalPaise)}</strong></p>
+          </CardContent>
+        </Card>
       )}
-      <section className="card">
-        <div>
-          <h2 className="wrap">{invoice.customerName}</h2>
-          <p className="muted small">{invoice.customerPhone} · {formatDate(invoice.createdAt)}</p>
-        </div>
-        <ItemsTable {...invoice} />
-      </section>
+      <Card>
+        <CardHeader>
+          <CardTitle className="wrap-anywhere">{invoice.customerName}</CardTitle>
+          <CardDescription>{invoice.customerPhone} · {formatDate(invoice.createdAt)}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ItemsTable {...invoice} />
+        </CardContent>
+      </Card>
     </Screen>
   );
 }
