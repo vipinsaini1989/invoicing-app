@@ -66,6 +66,7 @@ export const api = {
   createInvoice: (body: CreateInvoiceRequest) => request<Invoice>("POST", "/invoices", body),
   listInvoices: (cursor?: string) => request<ListInvoicesResponse>("GET", `/invoices${cursor ? `?cursor=${id(cursor)}` : ""}`),
   getInvoice: (invoiceId: string) => request<Invoice>("GET", `/invoices/${id(invoiceId)}`),
+  markCash: (invoiceId: string) => request<Invoice>("POST", `/invoices/${id(invoiceId)}/cash`),
   suggestions: () => request<SuggestionsResponse>("GET", "/suggestions"),
   publicInvoice: (token: string) => request<PublicInvoice>("GET", `/public/${id(token)}`),
   pdfUrl: (token: string) => `/api/public/${id(token)}/pdf`,

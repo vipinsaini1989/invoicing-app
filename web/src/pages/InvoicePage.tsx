@@ -2,6 +2,7 @@ import { useParams } from "react-router";
 import { formatPaise } from "@/money.ts";
 import type { Invoice } from "@/types.ts";
 import { api } from "@/api.ts";
+import { CashButton } from "@/components/cash-button";
 import { ItemsTable } from "@/components/items-table";
 import { LoadState } from "@/components/load-state";
 import { PaidNotice } from "@/components/paid-notice";
@@ -23,7 +24,7 @@ function whatsappUrl(i: Invoice) {
 
 export function InvoicePage() {
   const { id = "" } = useParams();
-  const { data: invoice, error, retry } = useLoad(() => api.getInvoice(id), [id], pollMs);
+  const { data: invoice, setData, error, retry } = useLoad(() => api.getInvoice(id), [id], pollMs);
   if (!invoice) return <Screen wide title="Invoice" back="/invoices"><LoadState error={error} retry={retry} /></Screen>;
 
   const paid = invoice.paymentStatus === "PAID";
@@ -48,12 +49,12 @@ export function InvoicePage() {
       }
     >
       <div className="flex flex-wrap gap-2" aria-live="polite">
-        <PaymentBadge status={invoice.paymentStatus} />
+        <PaymentBadge status={invoice.paymentStatus} via={invoice.paidVia} />
         <PdfBadge status={invoice.pdfStatus} />
       </div>
       <div className="grid gap-4 md:grid-cols-[20rem_1fr] md:items-start">
         {paid ? (
-          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} />
+          <PaidNotice totalPaise={invoice.totalPaise} paidAt={invoice.paidAt!} via={invoice.paidVia} />
         ) : (
           <Card>
             <CardContent className="grid justify-items-center gap-3 text-base">
@@ -64,6 +65,7 @@ export function InvoicePage() {
                 <div className="grid size-50 place-items-center rounded-lg bg-muted text-muted-foreground">Preparing QR…</div>
               )}
               <p>Customer scans to pay <strong className="tabular-nums">{formatPaise(invoice.totalPaise)}</strong></p>
+              <CashButton invoice={invoice} onPaid={setData} />
             </CardContent>
           </Card>
         )}
